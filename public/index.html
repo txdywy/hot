@@ -60,9 +60,10 @@
         <button class="stage-tool" id="view-open" type="button" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg><span>看大图</span>
         </button>
-        <span class="drag-hint" id="drag-hint" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#i-move"/></svg><span>拖动照片调位置</span>
-        </span>
+        <div class="crop-controls" id="crop-controls" role="group" aria-label="调整照片位置" hidden>
+          <button type="button" data-shift="-1"></button>
+          <button type="button" data-shift="1"></button>
+        </div>
       </div>
       <div class="problem" id="problem" role="alert" hidden>
         <p id="problem-text"></p>

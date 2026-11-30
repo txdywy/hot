@@ -1,5 +1,5 @@
 import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=31';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, cardInfo, wordsFor} from './render.js?v=31';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=31';
 import {venue, kit, trim, drawMotif} from './art.js?v=31';
 import {photoDate, photoTurn, readStart} from './photo-date.js?v=31';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=31';
@@ -73,6 +73,7 @@ const state = {
   mark: true,
   // Which trading card comes out of the pack; 再抽一张 picks a new one.
   seed: newSeed(),
+  cardRules: CARD_RULESET,
 };
 
 function newSeed() {
@@ -126,6 +127,7 @@ function loadChoices() {
     state.date = saved.date === true;
     state.mark = saved.mark !== false;
     if (typeof saved.seed === 'number' && saved.seed >= 0 && saved.seed < 4294967296) state.seed = Math.floor(saved.seed);
+    if (saved.cardRules === 1 || saved.cardRules === CARD_RULESET) state.cardRules = saved.cardRules;
   } catch (error) {
     // Private browsing or blocked storage: start fresh.
   }
@@ -135,15 +137,18 @@ function loadChoices() {
 // A link to one card: #card=<number>, with &team=<id> for another team. It opens
 // that exact pull, so a card can be shown again or checked.
 function cardLink() {
-  const link = /^#card=(\d{1,10})(?:&team=([\w-]+))?$/.exec(location.hash || '');
+  const link = /^#card=(\d{1,10})(?:&team=([\w-]+))?(?:&v=([12]))?$/.exec(location.hash || '');
   if (link && Number(link[1]) < 4294967296) {
     state.seed = Number(link[1]);
+    state.cardRules = Number(link[3] || 1);
     state.style = 'card';
     if (link[2] && byId.has(link[2])) {
       state.team = byId.get(link[2]);
       state.group = state.team.group;
     }
+    return true;
   }
+  return false;
 }
 
 let storeTimer = 0;
@@ -153,7 +158,8 @@ function storeChoices() {
     try {
       localStorage.setItem(storeKey, JSON.stringify({
         team: state.team.id, style: state.style, ratio: state.ratio,
-        name: state.name, number: state.number, slogan: state.slogan, date: state.date, mark: state.mark, seed: state.seed,
+        name: state.name, number: state.number, slogan: state.slogan, date: state.date, mark: state.mark,
+        seed: state.seed, cardRules: state.cardRules,
       }));
     } catch (error) {
       // Nothing to do: the choices simply are not remembered.
@@ -179,13 +185,15 @@ function words() {
     slogan: state.slogan.trim() || state.team.slogan,
     date: dateText(),
     seed: state.seed,
+    cardRules: state.cardRules,
   };
 }
 
 // ---------- Logos ----------
 
 const logoImages = new Map();
-const logoWaits = new Map();
+const logoLimit = 8;
+const logoRetryDelay = 3000;
 function logoUrl(id) {
   return logos[id] ? `./assets/logos/${logos[id]}?v=${logoVersion}` : '';
 }
@@ -201,25 +209,43 @@ function fallBackToFull(img, id) {
     if (img.getAttribute('src') !== logoUrl(id)) img.src = logoUrl(id);
   };
 }
-// The loaded logo for a team, or null; starts loading it the first time.
-function logoFor(team) {
-  if (!logos[team.id]) return playGroup(team.group) ? nameBadge(team) : null;
-  if (!logoImages.has(team.id)) {
+function logoEntry(team) {
+  let entry = logoImages.get(team.id);
+  if (!entry || (entry.retryAt && Date.now() >= entry.retryAt)) {
     const logo = new Image();
-    logoImages.set(team.id, null);
-    logoWaits.set(team.id, new Promise(resolve => {
+    entry = {image: null, retryAt: 0, wait: null};
+    entry.wait = new Promise(resolve => {
       logo.onload = () => {
         logo.photoStill = /\.jpe?g$/i.test(logos[team.id]);
-        logoImages.set(team.id, logo);
-        requestRender(true);
-        resolve();
+        entry.image = logo;
+        if (state.team === team && logoImages.get(team.id) === entry) requestRender(true);
+        resolve(logo);
       };
-      logo.onerror = resolve;
-    }));
+      logo.onerror = () => {
+        entry.retryAt = Date.now() + logoRetryDelay;
+        resolve(null);
+      };
+    });
     logo.src = logoUrl(team.id);
   }
-  return logoImages.get(team.id);
+  logoImages.delete(team.id);
+  logoImages.set(team.id, entry);
+  if (logoImages.size > logoLimit) logoImages.delete(logoImages.keys().next().value);
+  return entry;
 }
+
+function logoFor(team) {
+  return logos[team.id] ? logoEntry(team).image : playGroup(team.group) ? nameBadge(team) : null;
+}
+
+function retryArtwork(team) {
+  const entry = logoImages.get(team.id);
+  if (entry && entry.retryAt) {
+    logoImages.delete(team.id);
+    requestRender(true);
+  }
+}
+window.addEventListener('online', () => retryArtwork(state.team));
 // A character with no artwork of its own gets a round name badge in its colours
 // instead: the series emblem, the Chinese name big and the English name under it,
 // so the photo still carries a big, bright mark. Kept once the page's fonts are in.
@@ -288,10 +314,11 @@ function nameBadge(team) {
 }
 // Waits (a few seconds at most) for the team's logo, so a saved picture has it.
 function logoReady(team) {
-  logoFor(team);
-  const wait = logoWaits.get(team.id);
-  if (!wait) return Promise.resolve();
-  return Promise.race([wait, new Promise(resolve => setTimeout(resolve, 4000))]);
+  if (!logos[team.id]) return Promise.resolve(logoFor(team));
+  retryArtwork(team);
+  const entry = logoEntry(team);
+  return entry.image ? Promise.resolve(entry.image)
+    : Promise.race([entry.wait, new Promise(resolve => setTimeout(() => resolve(null), 4000))]);
 }
 
 // ---------- Drawing ----------
@@ -340,8 +367,10 @@ function render() {
   updateDrag();
   updateCardNote();
   drawVenue();
-  paintSwatches();
-  if (thumbsDirty) drawThumbs();
+  if (thumbsDirty) {
+    paintSwatches();
+    drawThumbs();
+  }
 }
 
 // ---------- The home floor behind the preview ----------
@@ -413,13 +442,17 @@ function drawThumbs() {
   if (!thumbSource) return;
   const [w, h] = windowShape(thumbSource);
   const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-  for (const card of $('styles').children) {
+  const tiles = Array.from($('styles').children, card => {
     const canvas = card.querySelector('canvas');
     const holder = canvas.parentElement;
-    const edge = Math.max(holder.clientWidth, holder.clientHeight, 96) * scale;
-    const L = layout(card.dataset.style, w, h, edge);
-    paint(canvas, thumbSource, state.team, card.dataset.style, words(), L, look());
-    const fit = Math.min(holder.clientWidth / L.W, holder.clientHeight / L.H) || 0;
+    return {canvas, design: card.dataset.style, width: holder.clientWidth, height: holder.clientHeight};
+  });
+  const copy = words();
+  const artwork = look();
+  for (const {canvas, design, width, height} of tiles) {
+    const L = layout(design, w, h, Math.max(width, height, 96) * scale);
+    paint(canvas, thumbSource, state.team, design, copy, L, artwork);
+    const fit = Math.min(width / L.W, height / L.H) || 0;
     canvas.style.width = `${Math.floor(L.W * fit)}px`;
     canvas.style.height = `${Math.floor(L.H * fit)}px`;
   }
@@ -619,6 +652,7 @@ function syncPressed(box, key, value) {
 }
 
 function pickTeam(team) {
+  retryArtwork(team);
   if (team === state.team) return;
   state.team = team;
   // The team's own number and chant come along, unless the user typed their own.
@@ -670,10 +704,10 @@ function showCardTools() {
 let cardNoteKey = '';
 function updateCardNote() {
   if (state.style !== 'card') return;
-  const key = `${state.team.id} ${state.seed}`;
+  const key = `${state.team.id} ${state.seed} ${state.cardRules}`;
   if (key === cardNoteKey) return;
   cardNoteKey = key;
-  const info = cardInfo(state.team, state.seed);
+  const info = cardInfo(state.team, state.seed, state.cardRules);
   $('draw-finish').textContent = info.finishLabel;
   $('draw-serial').textContent = info.serial;
   $('draw-serial').hidden = !info.serial;
@@ -683,8 +717,25 @@ function updateCardNote() {
   stage.dataset.tier = info.tier.id;
 }
 
+window.addEventListener('hashchange', () => {
+  const group = state.group;
+  const team = state.team;
+  if (!cardLink()) return;
+  const linkedTeam = state.team;
+  state.team = team;
+  if (group !== state.group) {
+    for (const row of $('groups').children) syncPressed(row, 'group', state.group);
+    drawTeams();
+  }
+  syncPressed($('styles'), 'style', state.style);
+  if (team !== linkedTeam) pickTeam(linkedTeam);
+  else changed();
+  showCardTools();
+});
+
 $('draw').addEventListener('click', () => {
   state.seed = newSeed();
+  state.cardRules = CARD_RULESET;
   changed();
   if (!calmMotion.matches) {
     stage.classList.remove('pulled');
@@ -729,20 +780,27 @@ function changed(thumbs = true) {
   requestRender(thumbs);
 }
 
+let textThumbTimer = 0;
+function textEdited() {
+  changed(false);
+  clearTimeout(textThumbTimer);
+  textThumbTimer = setTimeout(() => requestRender(true), 220);
+}
+
 nameInput.addEventListener('input', () => {
   state.name = nameInput.value;
-  changed();
+  textEdited();
 });
 numberInput.addEventListener('input', () => {
   const digits = numberInput.value.replace(/\D/g, '').slice(0, 2);
   if (digits !== numberInput.value) numberInput.value = digits;
   state.number = digits;
-  changed();
+  textEdited();
 });
 sloganInput.addEventListener('input', () => {
   state.slogan = sloganInput.value;
   syncPressed($('slogans'), 'slogan', state.slogan.trim() || state.team.slogan);
-  changed();
+  textEdited();
 });
 markInput.addEventListener('change', () => {
   state.mark = markInput.checked;
@@ -1076,21 +1134,41 @@ document.addEventListener('paste', event => {
 
 let drag = null;
 let dragAxis = '';
+let cropAxis = '';
+const cropControls = $('crop-controls');
 
 function updateDrag() {
-  dragAxis = '';
+  let axis = '';
   if (own && (state.ratio !== 'original' || state.style === 'card') && lastLayout && previewSource) {
     const want = lastLayout.area.w / lastLayout.area.h;
     const have = previewSource.width / previewSource.height;
-    if (Math.abs(Math.log(have / want)) > .01) dragAxis = have > want ? 'x' : 'y';
+    if (Math.abs(Math.log(have / want)) > .01) axis = have > want ? 'x' : 'y';
   }
-  // iOS 12 has no pointer events, so the photo cannot be dragged there.
-  if (!window.PointerEvent) dragAxis = '';
+  dragAxis = window.PointerEvent ? axis : '';
   stage.classList.toggle('can-drag', Boolean(dragAxis));
   stage.classList.toggle('drag-x', dragAxis === 'x');
   stage.classList.toggle('drag-y', dragAxis === 'y');
-  $('drag-hint').hidden = !dragAxis;
+  if (cropAxis === axis) return;
+  cropAxis = axis;
+  cropControls.hidden = !axis;
+  if (axis) {
+    const [before, after] = axis === 'x' ? [['←', '左'], ['→', '右']] : [['↑', '上'], ['↓', '下']];
+    [before, after].forEach(([symbol, direction], i) => {
+      const button = cropControls.children[i];
+      button.textContent = symbol;
+      button.setAttribute('aria-label', `向${direction}移动照片`);
+    });
+  }
 }
+
+cropControls.addEventListener('click', event => {
+  const button = event.target.closest('[data-shift]');
+  if (!button || !cropAxis) return;
+  const value = Math.max(0, Math.min(1, state[cropAxis] - Number(button.dataset.shift) * .1));
+  if (value === state[cropAxis]) return;
+  state[cropAxis] = value;
+  changed();
+});
 
 preview.addEventListener('pointerdown', event => {
   if (!dragAxis || event.button > 0 || drag) return;
@@ -1125,8 +1203,6 @@ function endDragPhoto(event) {
   const moved = (drag.axis === 'x' ? state.x : state.y) !== drag.start;
   drag = null;
   stage.classList.remove('dragging');
-  // Once they have moved the photo, the hint has done its job.
-  if (moved) stage.classList.add('dragged');
   if (moved) changed();
 }
 preview.addEventListener('pointerup', endDragPhoto);
@@ -1285,12 +1361,12 @@ async function exportPhoto() {
   const filename = exportName(team, style);
   const canvas = document.createElement('canvas');
   try {
-    await Promise.all([fontsForSaving(), logoReady(team)]);
+    const [, logo] = await Promise.all([fontsForSaving(), logoReady(team)]);
     // Painting the full-size photo blocks the page for a moment, so show 正在制作… first.
     await nextPaint();
     if (version !== importVersion) return;
     const [w, h] = windowShape(source, ratio);
-    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {x, y, mark, logo: logoFor(team)});
+    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {x, y, mark, logo});
     const blob = await encode(canvas);
     if (version !== importVersion) return;
     if (sharePending) shareBroken = true;

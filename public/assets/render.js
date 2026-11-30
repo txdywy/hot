@@ -243,8 +243,11 @@ const made = new WeakMap();
 function kept(logo, key, make) {
   if (!made.has(logo)) made.set(logo, new Map());
   const box = made.get(logo);
-  if (!box.has(key)) box.set(key, make());
-  return box.get(key);
+  const canvas = box.has(key) ? box.get(key) : make();
+  box.delete(key);
+  box.set(key, canvas);
+  if (box.size > 6) box.delete(box.keys().next().value);
+  return canvas;
 }
 
 function flat(logo, colour) {
@@ -1196,12 +1199,14 @@ const DESIGNS = [
 ];
 // The monster-card layout, for the anime, card and game series only.
 const BATTLE = [{id: 'tcg', w: 24, en: 'HOT BATTLE', zh: '对战卡'}];
+export const CARD_RULESET = 2;
+const BATTLE_SET_SIZE = 300;
 // Houses and places in the story series: no HP or moves for these.
 const NOT_FIGHTERS = ['gryffindor', 'slytherin', 'ravenclaw', 'hufflepuff', 'hogwarts-castle', 'vicecity'];
 const SHOWS = [{id: 'side', w: 40}, {id: 'fan', w: 22}, {id: 'slab', w: 22}, {id: 'holder', w: 16}];
 // Memorabilia: weights for ordinary and rare pulls.
 const RELICS = [
-  {id: 'jersey', w: 26, rare: 12, en: 'GAME-WORN JERSEY', zh: '球衣碎片', school: '校服碎片'},
+  {id: 'jersey', w: 26, rare: 12, en: 'JERSEY SWATCH', zh: '球衣碎片', school: '校服碎片'},
   {id: 'number', w: 16, rare: 14, en: 'NUMBER PATCH', zh: '号码补丁'},
   {id: 'logo', w: 13, rare: 18, en: 'LOGO PATCH', zh: '队徽补丁', school: '校徽补丁'},
   {id: 'tag', w: 6, rare: 14, en: 'LAUNDRY TAG', zh: '球衣洗标', school: '校服洗标'},
@@ -1410,16 +1415,16 @@ const CARD_WORDS = {
   en: {
     rookie: 'ROOKIE', card: 'CARD', highlights: 'HIGHLIGHTS', year: 'YEAR',
     total: 'ALL-TIME', legends: 'LEGENDS', trivia: 'DID YOU KNOW?', oneOfOne: 'ONE OF ONE',
-    auto: 'CERTIFIED AUTOGRAPH', parallel: 'PARALLEL', signed: 'AUTO', grading: 'HOT GRADING',
+    auto: 'SIMULATED AUTOGRAPH', parallel: 'PARALLEL', signed: 'SIMULATED AUTO', grading: 'HOT GRADING',
     motto: 'MOTTO', mascot: 'MASCOT', aka: 'A.K.A.', chant: 'CHANT', home: 'HOME', story: 'STORY · 故事',
-    authentic: 'AUTHENTIC', size: 'SIZE', fabric: '100% POLYESTER', care: 'MACHINE WASH COLD',
+    sample: 'SIMULATED', size: 'SIZE', fabric: '100% POLYESTER', care: 'MACHINE WASH COLD',
   },
   zh: {
     rookie: '新秀', card: '卡号', highlights: '历史时刻', year: '年份',
     total: '荣誉', legends: '传奇', trivia: '你知道吗？', oneOfOne: '全球唯一',
-    auto: '亲笔签名', parallel: '版本', signed: '签字', grading: 'HOT 评级',
+    auto: '模拟签名', parallel: '版本', signed: '模拟签名', grading: 'HOT 评级',
     motto: '校训', mascot: '吉祥物', aka: '别称', chant: '助威', home: '主场', story: '一句话',
-    authentic: '正品', size: '尺码', fabric: '100% 聚酯纤维', care: '冷水机洗',
+    sample: '模拟物料', size: '尺码', fabric: '100% 聚酯纤维', care: '冷水机洗',
   },
 };
 
@@ -1437,7 +1442,7 @@ function weighted(rand, list, key = 'w') {
 }
 
 // What a given pull holds. app.js shows its label beside the reroll button.
-export function cardInfo(team, seed) {
+export function cardInfo(team, seed, rules = CARD_RULESET) {
   const rand = seeded(hash(team.id) ^ Math.imul((seed >>> 0) || 1, 2654435761));
   const pick = list => list[Math.floor(rand() * list.length) % list.length];
   const zh = isZh(team);
@@ -1500,7 +1505,9 @@ export function cardInfo(team, seed) {
 
   // The design and how the card is shown.
   const showcase = rand() < .75 ? 'premium' : 'obsidian';
-  const standard = auto && mem && rand() < .5 ? DESIGNS.find(item => item.id === showcase) : weighted(rand, storyGroup(team) && NOT_FIGHTERS.indexOf(team.id) < 0 ? DESIGNS.concat(BATTLE) : DESIGNS);
+  const canBattle = rules >= 2 && storyGroup(team) && NOT_FIGHTERS.indexOf(team.id) < 0;
+  const standard = auto && mem && rand() < .5 ? DESIGNS.find(item => item.id === showcase)
+    : weighted(rand, canBattle ? DESIGNS.concat(BATTLE) : DESIGNS);
   // A separate roll leaves the finish, numbering and other traits of existing seeds intact.
   const archive = ARCHIVE_CARDS[team.group];
   const useArchive = archive && !(auto && mem) && seeded(hash(`${team.id}|${seed}|archive`))() < .29;
@@ -1526,7 +1533,10 @@ export function cardInfo(team, seed) {
   const real = Array.isArray(team.stats) && team.stats.length === 6;
   const attrs = real ? team.stats.map(([label, value], k) => [zh ? labels[k] : label, value]) : random;
   const back = (auto || mem) && rand() < .45 ? 'certificate' : weighted(rand, BACKS).id;
-  const cardNo = Math.floor(rand() * 300) + 1;
+  const isBattle = design.id === 'tcg';
+  const secret = isBattle && (rarity === 'rare' || rarity === 'one');
+  const cardNo = Math.floor(rand() * BATTLE_SET_SIZE) + 1 + (secret ? BATTLE_SET_SIZE : 0);
+  const catalogNo = String(cardNo).padStart(3, '0') + (isBattle ? '/' + BATTLE_SET_SIZE : '');
   const role = team.role || (storyGroup(team) ? (zh ? '英雄' : 'HERO') : pick(ROLES[team.group] || ROLES.hoops));
   const insert = pick(own.inserts || INSERTS[team.group] || INSERTS.hoops);
   const burst = pick(own.bursts || BURSTS[team.group] || BURSTS.hoops);
@@ -1560,14 +1570,14 @@ export function cardInfo(team, seed) {
     select: `精选${levelNames[1]}`, classic: '经典', rated: '评分', obsidian: '黑曜',
   }[design.id];
   const details = [
-    designZh ? `${designZh}版式` : '', auto ? '签字' : '', mem ? mem.zh : '',
+    designZh ? `${designZh}版式` : '', auto ? '模拟签名' : '', mem ? `模拟物料：${mem.zh}` : '',
     show === 'slab' ? `评级 ${grade.n}` : '',
   ].filter(Boolean);
   const label = [nameZh, serialText, ...details].filter(Boolean).join(' · ');
   return {
     tier: {id: rarity}, rarity, gold: Boolean(gold), finish: finish ? finish.id : '', colour: colour ? colour.id : '',
     name: zh ? nameZh : name, run, serial: serialText, auto, mem, design: design.id,
-    set: zh ? design.zh : design.en, show, grade, cardNo, role, insert, burst, moments, legends, facts, label,
+    set: zh ? design.zh : design.en, show, grade, cardNo, catalogNo, role, insert, burst, moments, legends, facts, label,
     finishLabel: nameZh, details,
     rookie, level, stats, rating: {ovr, attrs, real}, back, more: more.length ? more : facts,
     seed: hash(`${team.id} ${seed}`),
@@ -1593,18 +1603,15 @@ function foilFill(ctx, team, info, x, y, w, h, salt = 0) {
   ctx.drawImage(art, x, y, w, h);
 }
 
-// The foil over a photo: strong at the edges, clear in the middle where the
-// player is, as on a real parallel where the player is cut out.
-function foilOnPhoto(ctx, team, info, area, strength = .5) {
-  if (!info.finish) return;
-  const scale = Math.min(1, 520 / Math.max(area.w, area.h));
-  const w = Math.max(1, Math.round(area.w * scale));
-  const h = Math.max(1, Math.round(area.h * scale));
+const photoFoils = new WeakMap();
+function maskPhotoFoil(foil, w, h) {
+  const saved = photoFoils.get(foil);
+  if (saved) return saved;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const x = c.getContext('2d');
-  x.drawImage(foilCanvas(info.finish, w, h, info.seed + 7, palette(team, info)), 0, 0, w, h);
+  x.drawImage(foil, 0, 0, w, h);
   x.globalCompositeOperation = 'destination-out';
   const g = x.createRadialGradient(w / 2, h * .46, 0, w / 2, h * .46, Math.max(w, h) * .6);
   g.addColorStop(0, 'rgba(0,0,0,1)');
@@ -1612,6 +1619,18 @@ function foilOnPhoto(ctx, team, info, area, strength = .5) {
   g.addColorStop(1, 'rgba(0,0,0,.1)');
   x.fillStyle = g;
   x.fillRect(0, 0, w, h);
+  photoFoils.set(foil, c);
+  return c;
+}
+
+// The foil over a photo is clear in the middle and more visible along the edges.
+function foilOnPhoto(ctx, team, info, area, strength = .5) {
+  if (!info.finish) return;
+  const scale = Math.min(1, 520 / Math.max(area.w, area.h));
+  const w = Math.max(1, Math.round(area.w * scale));
+  const h = Math.max(1, Math.round(area.h * scale));
+  const foil = foilCanvas(info.finish, w, h, info.seed + 7, palette(team, info));
+  const c = maskPhotoFoil(foil, w, h);
   ctx.save();
   ctx.globalAlpha = strength;
   ctx.globalCompositeOperation = info.colour === 'black' ? 'screen' : 'overlay';
@@ -1826,7 +1845,7 @@ const materials = {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     const lines = [
-      [words.authentic, 900, u * 1.3],
+      [words.sample, 900, u * 1.3],
       [upper(team.short), 800, u * .95],
       [`${words.size} ${40 + ((number || '').length * 4) % 16}`, 700, u * .9],
       [words.fabric, 600, u * .7],
@@ -2549,8 +2568,8 @@ function authSeal(ctx, cx, cy, r, zh, seed) {
   ctx.textBaseline = 'alphabetic';
   fit(ctx, 'HOT', r * 1.1, 400, r * .44, DISPLAY, r * .03);
   ctx.fillText('HOT', cx, cy + r * .26);
-  fit(ctx, zh ? '正品认证' : 'AUTHENTIC', r * 1.3, 900, r * .2, SANS, r * .03);
-  ctx.fillText(zh ? '正品认证' : 'AUTHENTIC', cx, cy + r * .54);
+  fit(ctx, zh ? '同人设计' : 'FAN-MADE', r * 1.3, 900, r * .2, SANS, r * .03);
+  ctx.fillText(zh ? '同人设计' : 'FAN-MADE', cx, cy + r * .54);
   ctx.restore();
 }
 
@@ -2631,9 +2650,9 @@ function etch(ctx, x, y, w, h, u, colour, gap = .32, turn = .5) {
 
 // What the hits add up to, for the line under a premium set's name.
 function hitTitle(info, zh) {
-  if (info.auto && info.mem) return zh ? '新秀物料亲笔签名' : 'ROOKIE PATCH AUTOGRAPHS';
-  if (info.auto) return zh ? '新秀亲笔签名' : 'ROOKIE SIGNATURES';
-  if (info.mem) return zh ? '新秀实物物料' : 'ROOKIE MATERIALS';
+  if (info.auto && info.mem) return zh ? '新秀模拟签名与物料' : 'ROOKIE SIGNATURE & RELIC SIMULATION';
+  if (info.auto) return zh ? '新秀模拟签名' : 'SIMULATED ROOKIE SIGNATURE';
+  if (info.mem) return zh ? '新秀模拟物料' : 'SIMULATED ROOKIE RELIC';
   return info.insert;
 }
 
@@ -2793,17 +2812,11 @@ function battleOf(team, info) {
   const hw = ['HEIGHT', 'WEIGHT'].map(label => facts.find(([name]) => name === label)).filter(Boolean);
   const shown = (hw.length === 2 ? hw : facts.slice(0, 2)).map(([label, value]) => label === 'HEIGHT' ? `HT ${value}` : label === 'WEIGHT' ? `WT ${value}` : `${label} ${value}`);
   const ribbon = [`NO.${String(team.number || info.cardNo).padStart(4, '0')}`, team.variant || team.nick || info.role, ...shown].filter(Boolean).join('  ·  ');
-  // The number matches the back; secret rares print past the end of the set.
-  const secret = info.rarity === 'rare' || info.rarity === 'one';
-  const base = 150 + hash(team.group) % 120;
-  const setSize = secret ? Math.max(1, Math.min(base, info.cardNo - 1 - info.cardNo % 12)) : base >= info.cardNo ? base : info.cardNo + 12 + hash(team.id) % 48;
   return {
     type, hp, moves, ability, ribbon,
     weak: WEAK[type], resist: rand() < .45 ? RESIST[type] : '',
     retreat: hp < 90 ? 1 : hp < 160 ? 2 : 3,
     flavour: team.story || team.slogan || '',
-    setSize,
-    number: info.cardNo,
     mark: 'H',
   };
 }
@@ -3367,8 +3380,8 @@ const fronts = {
     flavourLines.forEach((line, n) => ctx.fillText(line, bx + u * .25, fy + n * u * .54));
     const lw = bx - left - u * .3;
     ctx.fillStyle = 'rgba(22,19,16,.8)';
-    fit(ctx, zh ? '插画：HOT 工作室' : 'Illus. HOT Studio', lw, 700, u * .36, SANS, u * .02);
-    ctx.fillText(zh ? '插画：HOT 工作室' : 'Illus. HOT Studio', left, by + u * .45);
+    fit(ctx, zh ? '同人卡设计：HOT' : 'FAN CARD DESIGN: HOT', lw, 700, u * .36, SANS, u * .02);
+    ctx.fillText(zh ? '同人卡设计：HOT' : 'FAN CARD DESIGN: HOT', left, by + u * .45);
     // Regulation letter, set symbol, number in set and rarity.
     const my = by + u * 1.2;
     ctx.fillStyle = 'rgba(22,19,16,.9)';
@@ -3381,7 +3394,7 @@ const fronts = {
     setMark(ctx, left + u * 1.05, my, u * .3, type.c);
     ctx.textAlign = 'left';
     ctx.fillStyle = ink;
-    const no = `${String(T.number).padStart(3, '0')}/${String(T.setSize).padStart(3, '0')}`;
+    const no = info.catalogNo;
     fit(ctx, no, lw - u * 2.4, 800, u * .4, SANS, u * .02);
     ctx.fillText(no, left + u * 1.5, my + u * .14);
     rarityMark(ctx, info, left + u * 1.75 + measure(ctx, no), my, u * .22);
@@ -4598,7 +4611,7 @@ function backClassic(ctx, team, text, L, info) {
   ctx.textBaseline = 'alphabetic';
   fit(ctx, words.card, boxW * .8, 900, u * .44, SANS, u * .08);
   ctx.fillText(words.card, x0 + boxW / 2, B.y + pad + u * .8);
-  const no = String(info.cardNo).padStart(3, '0');
+  const no = info.catalogNo;
   fit(ctx, no, boxW * .84, 400, u * 1.5, DISPLAY);
   ctx.fillText(no, x0 + boxW / 2, B.y + pad + u * 2.3);
   fit(ctx, 'RC', boxW * .8, 900, u * .5, SANS, u * .1);
@@ -4769,7 +4782,7 @@ function backClassic(ctx, team, text, L, info) {
   ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'left';
-  const hits = [info.auto ? words.signed : '', info.mem ? (zh ? info.mem.zh : info.mem.en) : ''].filter(Boolean);
+  const hits = [info.auto ? words.signed : '', info.mem ? words.sample : ''].filter(Boolean);
   const tierLine = [`${words.parallel} · ${info.name}`].concat(hits).join(' · ');
   fit(ctx, tierLine, wIn * .68, 800, u * .42, SANS, u * .06);
   ctx.fillText(tierLine, x0, fy + u * 1.05);
@@ -4808,12 +4821,11 @@ function backFoot(ctx, team, text, B, info, r, u, words, light = false) {
   ctx.fillStyle = light ? 'rgba(0,0,0,.08)' : '#151515';
   ctx.fillRect(B.x, fy, B.w, footH);
   ctx.restore();
-  const zh = isZh(team);
   const ink = light ? '#2a2118' : '#ffffff';
   ctx.fillStyle = ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  const hits = [info.auto ? words.signed : '', info.mem ? (zh ? info.mem.zh : info.mem.en) : ''].filter(Boolean);
+  const hits = [info.auto ? words.signed : '', info.mem ? words.sample : ''].filter(Boolean);
   const tierLine = [`${words.parallel} · ${info.name}`].concat(hits).join(' · ');
   fit(ctx, tierLine, wIn * .68, 800, u * .42, SANS, u * .06);
   ctx.fillText(tierLine, x0, fy + u * 1.05);
@@ -4823,6 +4835,10 @@ function backFoot(ctx, team, text, B, info, r, u, words, light = false) {
   ctx.fillText(fine, x0, fy + u * 1.75);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'right';
+  if (info.design === 'tcg' || info.back === 'certificate') {
+    fit(ctx, info.catalogNo, wIn * .28, 800, u * .55, SANS, u * .04);
+    ctx.fillText(info.catalogNo, x0 + wIn, fy + u * .68);
+  }
   const serial = info.serial || 'RC';
   const g = ctx.createLinearGradient(0, fy, 0, fy + footH);
   g.addColorStop(0, light ? '#b8891f' : '#fff1b8');
@@ -4864,7 +4880,7 @@ function numberBox(ctx, info, x, y, w, h, fill, ink, words, u) {
   ctx.textBaseline = 'alphabetic';
   fit(ctx, words.card, w * .8, 900, h * .13, SANS, u * .08);
   ctx.fillText(words.card, x + w / 2, y + h * .24);
-  const no = String(info.cardNo).padStart(3, '0');
+  const no = info.catalogNo;
   fit(ctx, no, w * .84, 400, h * .45, DISPLAY);
   ctx.fillText(no, x + w / 2, y + h * .7);
   fit(ctx, 'RC', w * .8, 900, h * .15, SANS, u * .1);
@@ -5165,8 +5181,8 @@ const backs = {
     ctx.fillStyle = readable(two);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    fit(ctx, String(info.cardNo).padStart(3, '0'), nr * 1.6, 400, nr * .9, DISPLAY);
-    ctx.fillText(String(info.cardNo).padStart(3, '0'), x0 + nr, B.y + headH / 2 + nr * .32);
+    fit(ctx, info.catalogNo, nr * 1.6, 400, nr * .9, DISPLAY);
+    ctx.fillText(info.catalogNo, x0 + nr, B.y + headH / 2 + nr * .32);
     const tx = x0 + nr * 2 + u * .6;
     const crest = u * 3.6;
     const tw = B.x + B.w - u * .9 - crest - u * .3 - tx;
@@ -5306,8 +5322,8 @@ const backs = {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    fit(ctx, String(info.cardNo), u * 1.6, 400, u * 1, DISPLAY);
-    ctx.fillText(String(info.cardNo), sx, y + u * 1.95);
+    fit(ctx, info.catalogNo, u * 1.6, 400, u * 1, DISPLAY);
+    ctx.fillText(info.catalogNo, sx, y + u * 1.95);
     ctx.textAlign = 'left';
     const tx = x0 + u * 3.4;
     const tw = wIn - u * 3.6;
@@ -5460,10 +5476,13 @@ const backs = {
     foilText(ctx, head, mid, y, hs, 'gold');
     y += u * 1;
     // What the card holds, in the maker's words.
-    const what = [info.auto ? (zh ? '亲笔签名' : 'an authentic autograph') : '', info.mem ? (zh ? info.mem.zh : `a piece of ${info.mem.en.toLowerCase()}`) : ''].filter(Boolean);
+    const what = [
+      info.auto ? (zh ? '模拟签名' : 'a simulated signature') : '',
+      info.mem ? (zh ? `模拟物料「${info.mem.zh}」` : `a simulated relic (${info.mem.en.toLowerCase()})`) : '',
+    ].filter(Boolean);
     const body = zh
-      ? `您获得的这张「${info.set}」卡片，收录了 ${text.name} 的${what.join('与')}。每一张均由 HOT 主场相框亲自核验，保证真实。`
-      : `You have received a ${info.set} card of ${text.name} featuring ${what.join(' and ')}. Every piece is checked and certified by HOT, and guaranteed authentic.`;
+      ? `您获得的这张「${info.set}」卡片，收录了 ${text.name} 的${what.join('与')}。此卡为同人作品。`
+      : `You have received a ${info.set} card of ${text.name} featuring ${what.join(' and ')}. This is a fan-made design.`;
     ctx.fillStyle = 'rgba(255,255,255,.85)';
     font(ctx, 600, u * .56, SANS, u * .02);
     wrapLines(ctx, body, wIn, 4).forEach(line => {
@@ -5516,8 +5535,8 @@ const backs = {
     signature(ctx, 'HOT', mid - wIn * .15, lineY - u * .2, wIn * .3, u * .8, '#e8bf55');
     ctx.fillStyle = 'rgba(255,255,255,.55)';
     ctx.textAlign = 'center';
-    fit(ctx, zh ? 'HOT 主场相框 · 认证部' : 'HOT AUTHENTICATION', wIn, 800, u * .36, SANS, u * .14);
-    ctx.fillText(zh ? 'HOT 主场相框 · 认证部' : 'HOT AUTHENTICATION', mid, lineY + u * .65);
+    fit(ctx, zh ? 'HOT 主场相框 · 同人设计' : 'HOT FAN-MADE DESIGN', wIn, 800, u * .36, SANS, u * .14);
+    ctx.fillText(zh ? 'HOT 主场相框 · 同人设计' : 'HOT FAN-MADE DESIGN', mid, lineY + u * .65);
     // The card's record, gold-ruled, in what room is left.
     const ty = lineY + u * 1.4;
     const rows = [
@@ -5526,7 +5545,7 @@ const backs = {
       [zh ? '系列' : 'SET', info.set],
       [words.parallel, info.name],
       [zh ? '编号' : 'NUMBERED', info.serial || (zh ? '不限' : 'UNNUMBERED')],
-      [zh ? '赛季' : 'SEASON', seasonYear(text)],
+      [words.card, info.catalogNo],
     ];
     const rh = Math.min(u * 1.15, (fy - u * .5 - ty) / 3);
     if (rh > u * .8) {
@@ -5673,7 +5692,7 @@ function holder(ctx, F, paintCard) {
 
 function card(ctx, team, text, L) {
   const {W, H} = L;
-  const info = cardInfo(team, text.seed);
+  const info = cardInfo(team, text.seed, text.cardRules);
   if (info.design === 'archive' && !text.customName) text = {...text, name: team.name};
   // The photo window moves with the design; app.js reads it back for dragging.
   L.area = frontArea(L, info.design);

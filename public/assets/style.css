@@ -123,16 +123,15 @@ a { color: var(--hl); }
   background: rgba(0, 0, 0, .62); color: #fff; font-size: .8125rem; font-weight: 800; cursor: pointer;
 }
 .stage-tool .icon { width: 18px; height: 18px; }
-.drag-hint {
-  /* Top left, across from 看大图, so it never covers the name and number. */
+.crop-controls {
   position: absolute; z-index: 2; left: 8px; top: 8px;
-  display: inline-flex; align-items: center; gap: 6px;
-  min-height: 40px; padding: 0 12px; border-radius: 99px; background: rgba(0, 0, 0, .62); color: #fff;
-  font-size: .75rem; font-weight: 800; white-space: nowrap; pointer-events: none;
-  transition: opacity .3s;
+  display: flex; border-radius: 99px; background: rgba(0, 0, 0, .72); color: var(--text);
 }
-.drag-hint .icon { width: 16px; height: 16px; }
-.stage.dragging .drag-hint, .stage.dragged .drag-hint { opacity: 0; }
+.crop-controls button {
+  width: 44px; height: 44px; border: 0; border-radius: 99px; background: transparent;
+  color: inherit; font-size: 1.125rem; font-weight: 800; cursor: pointer;
+}
+.crop-controls button:hover { background: rgba(255, 255, 255, .18); }
 
 .problem {
   margin: 8px 16px 0; padding: 10px 14px; border-radius: 12px;
@@ -492,7 +491,7 @@ body.dragging-file .drop { display: flex; }
 
 /* Phones older than iOS 14.1 and Chrome 84 lay out flex rows without gap. */
 .no-flex-gap .brand > * + *, .no-flex-gap .label > * + *, .no-flex-gap .chip > * + *,
-.no-flex-gap .button > * + *, .no-flex-gap .stage-tool > * + *, .no-flex-gap .drag-hint > * + *,
+.no-flex-gap .button > * + *, .no-flex-gap .stage-tool > * + *,
 .no-flex-gap .toggle > * + * { margin-left: 8px; }
 .no-flex-gap .groups > * + *, .no-flex-gap .bar-buttons > * + * { margin-left: 10px; }
 .no-flex-gap .team > * + *, .no-flex-gap .style > * + * { margin-top: 6px; }
