@@ -314,7 +314,7 @@ function nameBadge(team) {
 }
 // Waits (a few seconds at most) for the team's logo, so a saved picture has it.
 function logoReady(team) {
-  if (!logos[team.id]) return Promise.resolve(logoFor(team));
+  if (!logos[team.id]) return Promise.resolve(null);
   retryArtwork(team);
   const entry = logoEntry(team);
   return entry.image ? Promise.resolve(entry.image)
@@ -1367,7 +1367,9 @@ async function exportPhoto() {
     await nextPaint();
     if (version !== importVersion) return;
     const [w, h] = windowShape(source, ratio);
-    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {x, y, mark, logo});
+    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {
+      x, y, mark, logo: logos[team.id] ? logo : logoFor(team),
+    });
     const blob = await encode(canvas);
     if (version !== importVersion) return;
     if (sharePending) shareBroken = true;
