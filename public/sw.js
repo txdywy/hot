@@ -14,8 +14,12 @@
 // To switch this off for everyone, replace this file with one that calls
 // self.registration.unregister() and deletes the cache.
 
-var CACHE = 'hot';
+var CACHE = 'hot-offline-v2';
 var PAGE = new URL('./', self.registration.scope).href;
+var PREVIOUS = new URL('?hot-cache=previous', PAGE).href;
+var pageOrder = 0;
+var savedOrder = 0;
+var saveQueue = Promise.resolve();
 
 function assetsIn(html) {
   var found = {}, pattern = /(?:href|src)="(\.\/assets\/[^"]+)"/g, match;
@@ -35,19 +39,49 @@ function logoVersion(url) {
 // Saves every file the page names, and only once all of them are saved replaces
 // the saved page and drops the files it no longer names. If the connection drops
 // halfway, the previous saved copy stays whole and still opens offline.
-function keep(response) {
+function keep(response, order) {
+  var job = saveQueue.then(function () {
+    if (order < savedOrder) return;
+    return savePage(response).then(function () { savedOrder = order; });
+  });
+  saveQueue = job.catch(function () {});
+  return job;
+}
+
+function pageAssets(response) {
+  return response ? response.clone().text().then(assetsIn) : Promise.resolve({}); // old-ok: Response.text
+}
+
+function savePage(response) {
   return response.clone().text().then(function (html) { // old-ok: Response.text, not Blob
     var wanted = assetsIn(html);
+    if (!Object.keys(wanted).some(function (url) { return url.indexOf(PAGE + 'assets/app.js?') === 0; })) {
+      throw new Error('Editor entry point missing from the page');
+    }
     return caches.open(CACHE).then(function (cache) {
-      return cache.keys().then(function (keys) {
+      return Promise.all([cache.keys(), cache.match(PAGE), cache.match(PREVIOUS)]).then(function (existing) {
+        var keys = existing[0];
+        var current = existing[1];
+        var previous = existing[2];
         var have = {};
         keys.forEach(function (request) { have[request.url] = true; });
+        var retained;
         return Promise.all(Object.keys(wanted).filter(function (url) { return !have[url]; }).map(function (url) {
           return fetch(url).then(function (file) {
             if (!file.ok) throw new Error('Not saved: ' + url);
             return cache.put(url, file);
           });
         })).then(function () {
+          return pageAssets(current).then(function (currentAssets) {
+            var unchanged = Object.keys(currentAssets).length === Object.keys(wanted).length
+              && Object.keys(currentAssets).every(function (url) { return wanted[url]; });
+            if (current && !unchanged) {
+              retained = currentAssets;
+              return cache.put(PREVIOUS, current);
+            }
+            return pageAssets(previous).then(function (previousAssets) { retained = previousAssets; });
+          });
+        }).then(function () {
           return cache.put(PAGE, response);
         }).then(function () {
           // Logos are not named by the page, so once fetched they are kept, until a
@@ -58,7 +92,8 @@ function keep(response) {
           });
           return Promise.all(keys.filter(function (request) {
             if (isLogo(request.url)) return logoVersion(request.url) < newest;
-            return request.url !== PAGE && !wanted[request.url];
+            return request.url !== PAGE && request.url !== PREVIOUS
+              && /[?&]v=/.test(request.url) && !wanted[request.url] && !retained[request.url];
           }).map(function (request) { return cache.delete(request); }));
         });
       });
@@ -70,16 +105,15 @@ self.addEventListener('install', function (event) {
   // The first visit has just downloaded these files; the browser's own cache
   // usually hands them over without another trip.
   event.waitUntil(fetch(PAGE).then(function (response) {
-    if (response.ok) return keep(response);
-  }).catch(function () {}).then(function () { return self.skipWaiting(); }));
+    if (!response.ok) throw new Error('Editor page unavailable');
+    return keep(response, ++pageOrder);
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(Promise.all([
     self.registration.navigationPreload ? self.registration.navigationPreload.enable() : null,
-    caches.keys().then(function (names) {
-      return Promise.all(names.filter(function (name) { return name !== CACHE; }).map(function (name) { return caches.delete(name); }));
-    }),
+    caches.delete('hot').catch(function () {}),
   ]).then(function () { return self.clients.claim(); }));
 });
 
@@ -88,24 +122,30 @@ function isPage(url) {
 }
 
 function fromNetworkFirst(event) {
+  var order = ++pageOrder;
   var network = Promise.resolve(event.preloadResponse).then(function (preloaded) {
     return preloaded || fetch(event.request);
   });
   return network.then(function (response) {
     if (response.ok && /text\/html/.test(response.headers.get('content-type') || '')) {
-      event.waitUntil(keep(response.clone()).catch(function () {}));
+      event.waitUntil(keep(response.clone(), order).catch(function () {}));
     }
+    if (response.status >= 500) return savedPage().then(function (saved) { return saved || response; });
     return response;
   }).catch(function () {
-    return caches.match(PAGE).then(function (saved) { return saved || Response.error(); });
+    return savedPage().then(function (saved) { return saved || Response.error(); });
   });
+}
+
+function savedPage() {
+  return caches.open(CACHE).then(function (cache) { return cache.match(PAGE); });
 }
 
 function fromSavedFirst(event, versioned) {
   return caches.open(CACHE).then(function (cache) {
     function fresh() {
       return fetch(event.request).then(function (response) {
-        if (response.ok) cache.put(event.request, response.clone());
+        if (response.ok) event.waitUntil(cache.put(event.request, response.clone()).catch(function () {}));
         return response;
       });
     }
