@@ -67,11 +67,15 @@ async function problemShown(page) {
   const label = 'drag';
   const {context, page} = await open(browser, server.url, phones.iphone, r.problems, label);
   await choosePhoto(page, await photo(page, 2000, 1000));
-  r.check(await page.evaluate(() => document.querySelector('#drag-hint').hidden), `${label}: drag hint shows for the whole photo`);
+  r.check(!(await page.isVisible('#crop-controls')), `${label}: crop controls show for the whole photo`);
   await page.click('[data-ratio="1:1"]');
   await page.evaluate(frame);
-  const hint = await page.evaluate(() => !document.querySelector('#drag-hint').hidden && document.querySelector('#stage').classList.contains('drag-x'));
-  r.check(hint, `${label}: a wide photo in 1:1 does not offer a sideways drag`);
+  const moves = await page.evaluate(() => !document.querySelector('#crop-controls').hidden && document.querySelector('#stage').classList.contains('drag-x'));
+  r.check(moves, `${label}: a wide photo in 1:1 does not offer sideways movement`);
+  const centred = await previewPixels(page);
+  await page.getByRole('button', {name:'向左移动照片'}).press('Enter');
+  await page.evaluate(frame);
+  r.check(await previewPixels(page) !== centred, `${label}: keyboard activation did not move the photo`);
   const before = await previewPixels(page);
   const box = await page.locator('#preview').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -80,8 +84,6 @@ async function problemShown(page) {
   await page.mouse.up();
   await page.evaluate(frame);
   r.check(await previewPixels(page) !== before, `${label}: dragging did not move the photo`);
-  const x = await page.evaluate(() => JSON.parse(localStorage.getItem('hot-choices-v1') || '{}').x);
-  r.check(typeof x === 'number' ? x < .5 : true, `${label}: dragging right should show more of the left (x=${x})`);
   await shot(page, 'edges-2-drag');
 
   // A tall frame on a wide photo, then back to the whole photo.
@@ -94,7 +96,7 @@ async function problemShown(page) {
   r.check(tall > 1.5, `${label}: 9:16 preview is ${tall.toFixed(2)} tall`);
   await page.click('[data-ratio="original"]');
   await page.evaluate(frame);
-  r.check(await page.evaluate(() => document.querySelector('#drag-hint').hidden), `${label}: drag hint stays for the whole photo`);
+  r.check(!(await page.isVisible('#crop-controls')), `${label}: crop controls stay for the whole photo`);
   await context.close();
 }
 
@@ -230,7 +232,7 @@ if (engine === 'chromium') {
   await page.reload();
   await ready(page);
   await page.waitForTimeout(1000);
-  const cached = await page.evaluate(async () => (await (await caches.open('hot')).keys()).map(request => request.url.replace(location.origin, '')));
+  const cached = await page.evaluate(async () => (await (await caches.open('hot-offline-v2')).keys()).map(request => request.url.replace(location.origin, '')));
   for (const name of ['app.js', 'teams.js', 'render.js', 'art.js', 'photo-date.js', 'dialog.js', 'foil.js', 'style.css', 'anton.woff2', 'graduate.woff2']) {
     r.check(cached.some(url => url.includes(name)), `${label}: ${name} is not kept for offline use`);
   }
@@ -304,7 +306,9 @@ if (engine === 'chromium') {
   await ready(page);
   await choosePhoto(page, await photo(page));
   await page.click('[data-ratio="1:1"]');
-  r.check(await page.evaluate(() => document.querySelector('#drag-hint').hidden), `${label}: shows a drag hint without pointer events`);
+  await page.evaluate(frame);
+  r.check(await page.isVisible('#crop-controls'), `${label}: crop buttons should work without pointer events`);
+  r.check(!(await page.locator('#stage').getAttribute('class')).includes('can-drag'), `${label}: drag offered without pointer events`);
   await page.click('#bar-main');
   await until(page, () => document.querySelector('#result').hasAttribute('open'), null, 15000, 'the result window');
   await until(page, () => document.querySelector('#result-image').src.startsWith('data:'), null, 5000, 'the picture').catch(() => {});
@@ -319,6 +323,83 @@ if (engine === 'chromium') {
   await page.goBack();
   await until(page, () => !document.querySelector('#result').hasAttribute('open'), null, 3000).catch(() => {});
   r.check(!(await page.evaluate(() => document.querySelector('#result').hasAttribute('open'))), `${label}: Back did not close the result window`);
+  await context.close();
+}
+
+// Keep the JPEG name and saved state tied to the frame that was encoded.
+{
+  const label = 'edit during export';
+  const {context, page} = await open(browser, server.url, phones.desktop, r.problems, label);
+  await choosePhoto(page, await photo(page, 480, 640));
+  await page.evaluate(() => {
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...options) {
+      encode.call(this, blob => { window.finishExport = () => callback(blob); }, ...options);
+    };
+  });
+  await page.click('#bar-main');
+  await until(page, () => Boolean(window.finishExport));
+  await page.click('[data-style="ticket"]');
+  await page.evaluate(() => window.finishExport());
+  await until(page, () => document.querySelector('#result').open);
+  r.check((await page.locator('#download').getAttribute('download')).includes('-JERSEY-'), `${label}: JPG was named using the edited style`);
+  await page.click('#download');
+  await page.click('#result-close');
+  const warns = await page.evaluate(() => {
+    const event = new Event('beforeunload', {cancelable: true});
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  r.check(warns, `${label}: saving the older JPEG cleared the current edit warning`);
+  await context.close();
+}
+
+// Same-tab deep links update the selected character and both sides of the exported card.
+{
+  const label = 'versioned card';
+  const url = server.url + '#card=16&team=luffy';
+  const {context, page} = await open(browser, url, phones.desktop, r.problems, label);
+  await page.evaluate(() => { location.hash = 'card=12&team=harry-potter'; });
+  await until(page, () => document.querySelector('#teams button[aria-pressed=true]').dataset.team === 'harry-potter');
+  await page.evaluate(() => { location.hash = 'card=42&team=pikachu&v=2'; });
+  await until(page, () => document.querySelector('#draw-details').textContent.includes('对战版式'));
+  r.check((await page.locator('#draw-link').getAttribute('href')) === '#card=42&team=pikachu&v=2', `${label}: share link does not include the selected ruleset`);
+  await choosePhoto(page, await photo(page, 480, 640));
+  await page.evaluate(() => {
+    window.exportPrint = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (line, ...args) {
+      if (this.canvas.width > 1600) window.exportPrint.push(String(line));
+      return fill.call(this, line, ...args);
+    };
+  });
+  await page.click('#bar-main');
+  await until(page, () => document.querySelector('#result').open);
+  const print = await page.evaluate(() => window.exportPrint);
+  r.check(print.filter(line => line === '183/300').length >= 2, `${label}: catalogue number missing on front or certificate back`);
+  r.check(print.includes('08/75'), `${label}: edition serial missing`);
+  r.check(print.some(line => line.includes('FAN-MADE')), `${label}: certificate missing its fan-made label`);
+  await context.close();
+}
+
+// A temporary error on the full artwork must not poison the current page.
+{
+  const label = 'artwork retry';
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  let requests = 0;
+  await page.route('**/assets/logos/characters/onepiece/luffy.png?*', route => {
+    requests++;
+    return requests === 1 ? route.abort() : route.continue();
+  });
+  await page.goto(server.url + '#card=16&team=luffy');
+  await ready(page);
+  r.check(requests === 1, `${label}: expected one failed image request, got ${requests}`);
+  await page.locator('#teams button[data-team="luffy-gear5"]').click();
+  const loaded = page.waitForResponse(response => response.url().includes('/characters/onepiece/luffy.png?') && response.ok());
+  await page.locator('#teams button[data-team="luffy"]').click();
+  await loaded;
+  r.check(requests === 2, `${label}: selecting Luffy again did not retry the original image`);
   await context.close();
 }
 

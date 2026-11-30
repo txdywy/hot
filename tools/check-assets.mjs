@@ -82,3 +82,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(`OK: ${versions.size} asset references, all ?v=${[...distinct][0]}`);
+await import('./offline.mjs');
+await import('./card-rules.mjs');

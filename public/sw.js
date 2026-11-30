@@ -14,7 +14,7 @@
 // To switch this off for everyone, replace this file with one that calls
 // self.registration.unregister() and deletes the cache.
 
-var CACHE = 'hot';
+var CACHE = 'hot-offline-v2';
 var PAGE = new URL('./', self.registration.scope).href;
 var PREVIOUS = new URL('?hot-cache=previous', PAGE).href;
 var pageOrder = 0;
@@ -55,6 +55,9 @@ function pageAssets(response) {
 function savePage(response) {
   return response.clone().text().then(function (html) { // old-ok: Response.text, not Blob
     var wanted = assetsIn(html);
+    if (!Object.keys(wanted).some(function (url) { return url.indexOf(PAGE + 'assets/app.js?') === 0; })) {
+      throw new Error('Editor entry point missing from the page');
+    }
     return caches.open(CACHE).then(function (cache) {
       return Promise.all([cache.keys(), cache.match(PAGE), cache.match(PREVIOUS)]).then(function (existing) {
         var keys = existing[0];
@@ -102,16 +105,15 @@ self.addEventListener('install', function (event) {
   // The first visit has just downloaded these files; the browser's own cache
   // usually hands them over without another trip.
   event.waitUntil(fetch(PAGE).then(function (response) {
-    if (response.ok) return keep(response, ++pageOrder);
-  }).catch(function () {}).then(function () { return self.skipWaiting(); }));
+    if (!response.ok) throw new Error('Editor page unavailable');
+    return keep(response, ++pageOrder);
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(Promise.all([
     self.registration.navigationPreload ? self.registration.navigationPreload.enable() : null,
-    caches.keys().then(function (names) {
-      return Promise.all(names.filter(function (name) { return name !== CACHE; }).map(function (name) { return caches.delete(name); }));
-    }),
+    caches.delete('hot').catch(function () {}),
   ]).then(function () { return self.clients.claim(); }));
 });
 

@@ -95,9 +95,12 @@
           <button class="button draw" id="draw" type="button">
             <svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span>再抽一张</span><em class="draw-tag" aria-hidden="true">抽卡</em>
           </button>
-          <div class="draw-note" id="draw-note" role="status" aria-atomic="true">
-            <div class="draw-result"><strong id="draw-finish"></strong><b id="draw-serial" hidden></b></div>
-            <p id="draw-details" hidden></p>
+          <div class="draw-note" id="draw-note">
+            <div role="status" aria-atomic="true">
+              <div class="draw-result"><strong id="draw-finish"></strong><b id="draw-serial" hidden></b></div>
+              <p id="draw-details" hidden></p>
+            </div>
+            <a id="draw-link" class="draw-link">本张卡链接</a>
           </div>
         </div>
         <div class="ratio-row" id="ratio-row">

@@ -713,6 +713,7 @@ function updateCardNote() {
   $('draw-serial').hidden = !info.serial;
   $('draw-details').textContent = info.details.join(' · ');
   $('draw-details').hidden = !info.details.length;
+  $('draw-link').href = `#card=${state.seed}&team=${state.team.id}&v=${state.cardRules}`;
   $('draw-note').dataset.tier = info.tier.id;
   stage.dataset.tier = info.tier.id;
 }
