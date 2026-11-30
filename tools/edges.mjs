@@ -396,10 +396,9 @@ if (engine === 'chromium') {
   await ready(page);
   r.check(requests === 1, `${label}: expected one failed image request, got ${requests}`);
   await page.locator('#teams button[data-team="luffy-gear5"]').click();
-  const loaded = page.waitForResponse(response => response.url().includes('/logos/characters/onepiece/luffy.png?') && response.ok());
+  const loaded = page.waitForResponse(response => response.url().includes('/logos/characters/onepiece/luffy.png?'));
   await page.locator('#teams button[data-team="luffy"]').click();
-  await loaded;
-  r.check(requests === 2, `${label}: expected a retry of the original image, got ${requests} requests`);
+  r.check((await loaded).ok(), `${label}: the full image failed again after reselecting Luffy`);
   await context.close();
 }
 

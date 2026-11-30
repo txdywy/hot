@@ -719,10 +719,10 @@ function updateCardNote() {
 }
 
 window.addEventListener('hashchange', () => {
-  const group = state.group;
-  const team = state.team;
+  const {group, team, seed, style, cardRules} = state;
   if (!cardLink()) return;
   const linkedTeam = state.team;
+  if (team === linkedTeam && seed === state.seed && style === state.style && cardRules === state.cardRules) return;
   state.team = team;
   if (group !== state.group) {
     for (const row of $('groups').children) syncPressed(row, 'group', state.group);
