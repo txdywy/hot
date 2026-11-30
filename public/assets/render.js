@@ -2,9 +2,9 @@
 // team's colours, its real names, its history (founding year, home, titles,
 // retired numbers, big moments) and its official logo (see logos in teams.js),
 // plus the words typed in. Chinese teams and schools are printed in Chinese.
-import {drawMotif, kit, trim, luminanceOf} from './art.js?v=30';
-import {groups, isZh} from './teams.js?v=30';
-import {seeded, foilCanvas, holo, sparkles, shards, mix} from './foil.js?v=30';
+import {drawMotif, kit, trim, luminanceOf} from './art.js?v=31';
+import {groups, isZh} from './teams.js?v=31';
+import {seeded, foilCanvas, holo, sparkles, shards, mix} from './foil.js?v=31';
 
 const TAU = Math.PI * 2;
 const CJK = '"PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC"';

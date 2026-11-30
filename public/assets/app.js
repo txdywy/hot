@@ -1,8 +1,8 @@
-import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=30';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, cardInfo, wordsFor} from './render.js?v=30';
-import {venue, kit, trim, drawMotif} from './art.js?v=30';
-import {photoDate, photoTurn, readStart} from './photo-date.js?v=30';
-import {openDialog, closeDialog, isOpen} from './dialog.js?v=30';
+import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=31';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, cardInfo, wordsFor} from './render.js?v=31';
+import {venue, kit, trim, drawMotif} from './art.js?v=31';
+import {photoDate, photoTurn, readStart} from './photo-date.js?v=31';
+import {openDialog, closeDialog, isOpen} from './dialog.js?v=31';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -85,6 +85,7 @@ let thumbSource = null;
 let own = false;
 let taken = null;
 let importVersion = 0;
+let editRevision = 0;
 let reading = false;
 let exporting = false;
 let unsaved = false;
@@ -95,6 +96,7 @@ let problem = '';
 let exportNumber = 0;
 let resultUrl = '';
 let resultFile = null;
+let resultRevision = -1;
 // On iPhone (iOS 15 and 16, WebKit bug 231995), choosing 存储图像 in the share
 // sheet saves the photo but the share never finishes, and every later share fails
 // until the page is reloaded. Once that happens the page stops offering the share
@@ -294,9 +296,9 @@ function logoReady(team) {
 
 // ---------- Drawing ----------
 
-function windowShape(source) {
-  if (state.ratio === 'original') return [source.width, source.height];
-  const [a, b] = state.ratio.split(':').map(Number);
+function windowShape(source, ratio = state.ratio) {
+  if (ratio === 'original') return [source.width, source.height];
+  const [a, b] = ratio.split(':').map(Number);
   return [a, b];
 }
 
@@ -812,6 +814,7 @@ function updateBar() {
 // Any change to the user's photo after saving it needs saving again.
 function markEdited() {
   if (!own) return;
+  editRevision++;
   unsaved = true;
   if (savedNote || madeNotSaved) {
     savedNote = false;
@@ -979,6 +982,7 @@ async function importPhoto(file) {
     setImage(photo);
     taken = day;
     own = true;
+    editRevision++;
     unsaved = true;
     savedNote = false;
     madeNotSaved = false;
@@ -1111,8 +1115,9 @@ preview.addEventListener('pointermove', event => {
   if (!drag || event.pointerId !== drag.id) return;
   const moved = drag.axis === 'x' ? event.clientX - drag.x : event.clientY - drag.y;
   const value = Math.max(0, Math.min(1, drag.start - moved / drag.spare));
-  if (drag.axis === 'x') state.x = value;
-  else state.y = value;
+  if (state[drag.axis] === value) return;
+  state[drag.axis] = value;
+  markEdited();
   requestRender();
 });
 function endDragPhoto(event) {
@@ -1159,16 +1164,17 @@ function clearResult() {
   $('share-status').textContent = '';
   resultUrl = '';
   resultFile = null;
+  resultRevision = -1;
 }
 
 // Team, style, local date and a number, so the file is easy to find in Downloads.
-function exportName() {
+function exportName(team, style) {
   const now = new Date();
   const pad = value => String(value).padStart(2, '0');
   const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  const team = state.team.short.replace(/[^A-Za-z0-9]+/g, '') || state.team.id.toUpperCase();
+  const code = team.short.replace(/[^A-Za-z0-9]+/g, '') || team.id.toUpperCase();
   // Plain letters only: some download managers and WeChat mangle other characters.
-  return `HOT-${team}-${state.style.toUpperCase()}-${day}-${++exportNumber}.jpg`;
+  return `HOT-${code}-${style.toUpperCase()}-${day}-${++exportNumber}.jpg`;
 }
 
 // Saving by a long press on the photo: WeChat and similar apps always, and
@@ -1225,7 +1231,7 @@ function showResult() {
     : shareFirst ? '点「保存到相册」，在弹出的菜单里选「存储图像」。'
     : '点「下载照片」，存到这台设备。';
   // After a long press nothing tells the page whether the photo was saved, so it never claims either.
-  madeNotSaved = !hold;
+  madeNotSaved = !hold && resultRevision === editRevision;
   $('result-close').textContent = madeNotSaved ? '先不存，返回' : '返回';
   if (shareFirst) download.before(share);
   else download.after(share);
@@ -1248,9 +1254,11 @@ function showResultHelp(hold, shareFirst) {
 
 // Saved: say so in the window and keep saying it on the page after it closes.
 function markSaved(message, title = '✓ 照片已保存') {
-  unsaved = false;
-  savedNote = true;
-  madeNotSaved = false;
+  if (resultRevision === editRevision) {
+    unsaved = false;
+    savedNote = true;
+    madeNotSaved = false;
+  }
   $('result-title').textContent = title;
   $('result-close').textContent = '返回，再做一张';
   $('result-close').className = 'button primary';
@@ -1270,23 +1278,29 @@ async function exportPhoto() {
   exporting = true;
   updateBar();
   const version = importVersion;
+  const revision = editRevision;
+  const source = image;
+  const {team, style, ratio, x, y, mark} = state;
+  const copy = words();
+  const filename = exportName(team, style);
   const canvas = document.createElement('canvas');
   try {
-    await Promise.all([fontsForSaving(), logoReady(state.team)]);
+    await Promise.all([fontsForSaving(), logoReady(team)]);
     // Painting the full-size photo blocks the page for a moment, so show 正在制作… first.
     await nextPaint();
     if (version !== importVersion) return;
-    const [w, h] = windowShape(image);
-    paint(canvas, image, state.team, state.style, words(), layout(state.style, w, h, exportEdge, exportPixels), look());
+    const [w, h] = windowShape(source, ratio);
+    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {x, y, mark, logo: logoFor(team)});
     const blob = await encode(canvas);
+    if (version !== importVersion) return;
+    if (sharePending) shareBroken = true;
+    // WeChat's long-press menu cannot save a blob: picture, so it gets the image data itself.
+    const data = holdToSave() ? await dataUrl(blob) : '';
     if (version !== importVersion) return;
     clearResult();
     resultUrl = URL.createObjectURL(blob);
-    const filename = exportName();
-    if (sharePending) shareBroken = true;
-    // WeChat's long-press menu cannot save a blob: picture, so it gets the image data itself.
-    $('result-image').src = holdToSave() ? await dataUrl(blob) : resultUrl;
-    if (version !== importVersion) return;
+    resultRevision = revision;
+    $('result-image').src = data || resultUrl;
     download.href = resultUrl;
     download.download = filename;
     if (typeof File === 'function') {
@@ -1352,18 +1366,21 @@ share.addEventListener('click', async () => {
   }
   sharePending = true;
   shareStarted = Date.now();
+  const file = resultFile;
   try {
-    await navigator.share({files: [resultFile]});
+    await navigator.share({files: [file]});
     sharePending = false;
+    if (file !== resultFile) return;
     $('share-status').textContent = '';
     if (isApple) markSaved('如果选了「存储图像」，照片就在相册里了。', '✓ 好了');
-    else {
+    else if (resultRevision === editRevision) {
       unsaved = false;
       madeNotSaved = false;
       updateBar();
     }
   } catch (error) {
     sharePending = false;
+    if (file !== resultFile) return;
     if (error && error.name === 'AbortError') return;
     if (isApple) {
       void shareStuck();
