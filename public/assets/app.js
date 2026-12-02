@@ -1,8 +1,8 @@
-import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=31';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=31';
-import {venue, kit, trim, drawMotif} from './art.js?v=31';
-import {photoDate, photoTurn, readStart} from './photo-date.js?v=31';
-import {openDialog, closeDialog, isOpen} from './dialog.js?v=31';
+import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h27efa048de7cf187ad9bcdf1';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=he7af0b93fe851cc64e0197f8';
+import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
+import {photoDate, photoTurn, readStart} from './photo-date.js?v=h81a74e2fbb1c13627a80e9fd';
+import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -29,6 +29,7 @@ const barPick = $('bar-pick');
 const resultDialog = $('result');
 const download = $('download');
 const share = $('share');
+const confirmSaved = $('confirm-saved');
 const nameInput = $('name');
 const numberInput = $('number');
 const sloganInput = $('slogan');
@@ -824,9 +825,9 @@ for (const field of [nameInput, numberInput, sloganInput]) {
 
 function updateDateNote() {
   const note = $('date-note');
-  if (!own) note.textContent = '印上拍照那天，没有就印今天';
+  if (!own) note.textContent = '优先印拍摄日期，未识别时印今天';
   else if (taken) note.textContent = `照片是 ${taken.year}.${taken.month}.${taken.day} 拍的`;
-  else note.textContent = '照片里没有拍摄日期，印今天';
+  else note.textContent = '未识别到拍摄日期，将印今天';
 }
 
 // ---------- Messages ----------
@@ -1308,7 +1309,8 @@ function showResult() {
     : shareFirst ? '点「保存到相册」，在弹出的菜单里选「存储图像」。'
     : '点「下载照片」，存到这台设备。';
   // After a long press nothing tells the page whether the photo was saved, so it never claims either.
-  madeNotSaved = !hold && resultRevision === editRevision;
+  madeNotSaved = resultRevision === editRevision && unsaved;
+  confirmSaved.hidden = resultRevision !== editRevision || !unsaved;
   $('result-close').textContent = madeNotSaved ? '先不存，返回' : '返回';
   if (shareFirst) download.before(share);
   else download.after(share);
@@ -1336,6 +1338,7 @@ function markSaved(message, title = '✓ 照片已保存') {
     savedNote = true;
     madeNotSaved = false;
   }
+  confirmSaved.hidden = true;
   $('result-title').textContent = title;
   $('result-close').textContent = '返回，再做一张';
   $('result-close').className = 'button primary';
@@ -1347,6 +1350,10 @@ function markSaved(message, title = '✓ 照片已保存') {
   updateBar();
 }
 
+confirmSaved.addEventListener('click', () => {
+  if (resultRevision !== editRevision || !unsaved) return;
+  markSaved('已按你的确认标记为保存。');
+});
 resultDialog.addEventListener('close', updateBar);
 $('result-close').addEventListener('click', () => closeDialog(resultDialog));
 
@@ -1403,11 +1410,8 @@ async function exportPhoto() {
 }
 
 download.addEventListener('click', () => {
-  $('share-status').textContent = '';
-  markSaved(isApple ? '已存进「文件」App 的「下载项」。'
-    : isAndroid ? '在手机的「下载」里，相册里一般也能看到。没找到的话，按住上面的照片保存。'
-    : '已存进这台设备的「下载」文件夹。');
-  $('download-text').textContent = '再存一次';
+  $('share-status').textContent = '已请求浏览器下载，请检查下载列表；找到照片后可点「我已保存」。';
+  $('download-text').textContent = '再次下载';
 });
 
 // The share sheet stopped working (see sharePending): switch this window to a
@@ -1415,12 +1419,11 @@ download.addEventListener('click', () => {
 async function shareStuck() {
   shareBroken = true;
   share.hidden = true;
-  madeNotSaved = false;
   const file = resultFile;
   $('result-close').textContent = '返回';
   $('share-status').textContent = '';
   $('result-title').textContent = '换个方法：按住照片保存';
-  $('result-lead').textContent = `${sharePending ? '刚才如果选了「存储图像」，那张已经存进相册了。' : ''}${holdLead()}`;
+  $('result-lead').textContent = `${sharePending ? '如果刚才选了「存储图像」，请打开相册确认。' : ''}${holdLead()}`;
   $('result-lead').classList.remove('saved');
   download.className = 'button primary';
   $('download-text').textContent = '下载到文件';
@@ -1450,13 +1453,9 @@ share.addEventListener('click', async () => {
     await navigator.share({files: [file]});
     sharePending = false;
     if (file !== resultFile) return;
-    $('share-status').textContent = '';
-    if (isApple) markSaved('如果选了「存储图像」，照片就在相册里了。', '✓ 好了');
-    else if (resultRevision === editRevision) {
-      unsaved = false;
-      madeNotSaved = false;
-      updateBar();
-    }
+    $('share-status').textContent = isApple
+      ? '已交给分享菜单。若选择了「存储图像」，请在相册确认后点「我已保存」。'
+      : '已交给分享菜单。若已保存到设备，可以点「我已保存」。';
   } catch (error) {
     sharePending = false;
     if (file !== resultFile) return;

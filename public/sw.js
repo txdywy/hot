@@ -27,6 +27,43 @@ function assetsIn(html) {
   return found;
 }
 
+function manifestIn(html) {
+  var tag = /<meta name="hot-asset-integrity" content="([^"]*)">/.exec(html);
+  if (!tag) return null; // Old page saved before release fingerprints existed.
+  var entries = {};
+  tag[1].split(' ').forEach(function (entry) {
+    var split = entry.lastIndexOf('=');
+    var digest = entry.slice(split + 1);
+    if (split > 0 && /^[a-f0-9]{64}$/.test(digest)) {
+      entries[new URL(entry.slice(0, split), PAGE).href] = digest;
+    }
+  });
+  return entries;
+}
+
+function validAsset(response, url, digest) {
+  if (!response || response.status !== 200 || response.redirected) return Promise.resolve(false);
+  var path = new URL(url).pathname;
+  var type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  var ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  var types = {
+    js: /^(?:text|application)\/(?:javascript|ecmascript)$/, css: /^text\/css$/,
+    svg: /^image\/svg\+xml$/, png: /^image\/png$/, jpg: /^image\/jpeg$/, jpeg: /^image\/jpeg$/,
+    webp: /^image\/webp$/, woff2: /^(?:font\/woff2|application\/(?:font-woff2|octet-stream))$/
+  };
+  if (!types[ext] || !types[ext].test(type)) return Promise.resolve(false);
+  var fingerprint = /[?&]v=h([a-f0-9]{24})(?:&|$)/.exec(url);
+  if (!digest && !fingerprint) return Promise.resolve(true);
+  return response.clone().arrayBuffer().then(function (bytes) { // old-ok: Response.arrayBuffer
+    return crypto.subtle.digest('SHA-256', bytes);
+  }).then(function (value) {
+    var bytes = new Uint8Array(value);
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) hex += ('0' + bytes[i].toString(16)).slice(-2);
+    return digest ? digest === hex : hex.slice(0, 24) === fingerprint[1];
+  }).catch(function () { return false; });
+}
+
 function isLogo(url) {
   return url.indexOf(PAGE + 'assets/logos/') === 0;
 }
@@ -55,6 +92,10 @@ function pageAssets(response) {
 function savePage(response) {
   return response.clone().text().then(function (html) { // old-ok: Response.text, not Blob
     var wanted = assetsIn(html);
+    var manifest = manifestIn(html);
+    if (manifest && Object.keys(wanted).some(function (url) { return !manifest[url]; })) {
+      throw new Error('Asset manifest is incomplete');
+    }
     if (!Object.keys(wanted).some(function (url) { return url.indexOf(PAGE + 'assets/app.js?') === 0; })) {
       throw new Error('Editor entry point missing from the page');
     }
@@ -63,15 +104,25 @@ function savePage(response) {
         var keys = existing[0];
         var current = existing[1];
         var previous = existing[2];
-        var have = {};
-        keys.forEach(function (request) { have[request.url] = true; });
         var retained;
-        return Promise.all(Object.keys(wanted).filter(function (url) { return !have[url]; }).map(function (url) {
-          return fetch(url).then(function (file) {
-            if (!file.ok) throw new Error('Not saved: ' + url);
-            return cache.put(url, file);
+        return Promise.all(Object.keys(wanted).map(function (url) {
+          var digest = manifest ? manifest[url] : null;
+          return cache.match(url).then(function (file) {
+            return validAsset(file, url, digest);
+          }).then(function (valid) {
+            if (valid) return null;
+            return fetch(url, {cache: 'no-cache'}).then(function (file) {
+              return validAsset(file, url, digest).then(function (validFile) {
+                if (!validFile) throw new Error('Not saved: ' + url);
+                return {url: url, file: file};
+              });
+            });
           });
-        })).then(function () {
+        })).then(function (staged) {
+          // Do not modify any resource in the active snapshot until the entire
+          // new batch has been verified, including shared unversioned fonts/icons.
+          return Promise.all(staged.filter(Boolean).map(function (item) { return cache.put(item.url, item.file); }));
+        }).then(function () {
           return pageAssets(current).then(function (currentAssets) {
             var unchanged = Object.keys(currentAssets).length === Object.keys(wanted).length
               && Object.keys(currentAssets).every(function (url) { return wanted[url]; });
@@ -145,14 +196,21 @@ function fromSavedFirst(event, versioned) {
   return caches.open(CACHE).then(function (cache) {
     function fresh() {
       return fetch(event.request).then(function (response) {
-        if (response.ok) event.waitUntil(cache.put(event.request, response.clone()).catch(function () {}));
-        return response;
+        if (!response.ok) return response;
+        return validAsset(response, event.request.url).then(function (valid) {
+          if (!valid) return Response.error();
+          event.waitUntil(cache.put(event.request, response.clone()).catch(function () {}));
+          return response;
+        });
       });
     }
     return cache.match(event.request).then(function (saved) {
-      if (!saved) return fresh();
-      if (!versioned) event.waitUntil(fresh().catch(function () {}));
-      return saved;
+      // Check older entries as well, to recover from HTML cached by a previous worker.
+      return validAsset(saved, event.request.url).then(function (valid) {
+        if (!valid) return fresh();
+        if (!versioned) event.waitUntil(fresh().catch(function () {}));
+        return saved;
+      });
     });
   });
 }

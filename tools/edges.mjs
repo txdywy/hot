@@ -402,6 +402,55 @@ if (engine === 'chromium') {
   await context.close();
 }
 
+// Verify older browsers' modal behavior with native dialog methods removed.
+{
+  const label = 'fallback dialog keyboard and background isolation';
+  const context = await browser.newContext(phones.desktop);
+  await context.addInitScript(() => {
+    if (window.HTMLDialogElement) {
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {value: undefined});
+      Object.defineProperty(HTMLDialogElement.prototype, 'close', {value: undefined});
+    }
+  });
+  const page = await context.newPage();
+  await page.goto(server.url);
+  await ready(page);
+  await page.click('#help-open');
+  r.check(await page.getAttribute('#help', 'aria-modal') === 'true', label + ': missing modal semantics');
+  r.check(await page.evaluate(() => document.querySelector('main').hasAttribute('inert')), label + ': background not isolated');
+  for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    r.check(await page.evaluate(() => document.querySelector('#help').contains(document.activeElement)), label + ': escaped focus');
+  }
+  await page.keyboard.press('Escape');
+  r.check(await page.getAttribute('#help', 'open') === null, label + ': Escape did not close');
+  r.check(await page.evaluate(() => document.activeElement.id === 'help-open' &&
+    !document.querySelector('main').hasAttribute('inert')), label + ': focus and background not restored');
+  await context.close();
+}
+
+// No browser download is guaranteed, even when the app's link was clicked.
+{
+  const label = 'cancelled download stays unconfirmed';
+  const {context, page} = await open(browser, server.url, phones.desktop, r.problems, label);
+  await choosePhoto(page, await photo(page));
+  await page.click('#bar-main');
+  await until(page, () => document.querySelector('#result').open, null, 15000, 'the result window');
+  let downloaded = false;
+  page.on('download', () => { downloaded = true; });
+  await page.evaluate(() => document.getElementById('download').addEventListener('click', event => event.preventDefault(), true));
+  await page.click('#download');
+  await page.waitForTimeout(200);
+  r.check(!downloaded && !/已保存/.test(await page.textContent('#result-title')), label + ': falsely reported success');
+  await page.click('#result-close');
+  await until(page, () => /还没存好/.test(document.querySelector('#bar-hint').textContent),
+    null, 3000, 'unsaved reminder after closing the dialog');
+  r.check(/还没存好/.test(await page.textContent('#bar-hint')), label + ': lost unsaved state');
+  await context.close();
+}
+
 await browser.close();
 server.close();
 r.finish();
+
+if (engine === 'chromium') await import('./offline-browser.mjs');

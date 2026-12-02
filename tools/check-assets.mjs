@@ -1,5 +1,5 @@
-// Checks that every script and stylesheet the page loads carries the same ?v=
-// cache version, that each local import points at a file that exists, and that
+// Checks that every script and stylesheet the page loads carries its own ?v=
+// content fingerprint, that each local import points at a file that exists, and that
 // every script parses. Run with: node tools/check-assets.mjs
 import {readFileSync, readdirSync, existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -10,6 +10,7 @@ const docs = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const assets = join(docs, 'assets');
 const problems = [];
 const versions = new Map();
+execFileSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'stamp-assets.mjs'), '--check'], {stdio: 'inherit'});
 
 function collect(file, pattern) {
   const text = readFileSync(file, 'utf8');
@@ -22,11 +23,11 @@ function collect(file, pattern) {
   }
 }
 
-collect(join(docs, 'index.html'), /(?:src|href)="(\.\/assets\/[^"?]+\.(?:js|css))(?:\?v=(\d+))?"/g);
+collect(join(docs, 'index.html'), /(?:src|href)="(\.\/assets\/[^"?]+\.(?:js|css))(?:\?v=(h[\da-f]{24}))?"/g);
 for (const name of readdirSync(assets).filter(name => name.endsWith('.js'))) {
   const file = join(assets, name);
-  collect(file, /\bfrom\s+'(\.\/[^'?]+\.js)(?:\?v=(\d+))?'/g);
-  collect(file, /\bimport\(\s*'(\.\/[^'?]+\.js)(?:\?v=(\d+))?'\s*\)/g);
+  collect(file, /\bfrom\s+'(\.\/[^'?]+\.js)(?:\?v=(h[\da-f]{24}))?'/g);
+  collect(file, /\bimport\(\s*'(\.\/[^'?]+\.js)(?:\?v=(h[\da-f]{24}))?'\s*\)/g);
   try {
     execFileSync(process.execPath, ['--check', file], {stdio: 'pipe'});
   } catch (error) {
@@ -72,15 +73,11 @@ for (const [id, path] of Object.entries(logos)) {
 }
 for (const warning of warnings) console.log(process.env.GITHUB_ACTIONS ? `::warning::${warning}` : `Warning: ${warning}`);
 
-const distinct = new Set(versions.values());
-if (distinct.size > 1) {
-  problems.push('?v= versions differ:\n' + [...versions].map(([where, v]) => `  ${where}?v=${v}`).join('\n'));
-}
-
 if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);
 }
-console.log(`OK: ${versions.size} asset references, all ?v=${[...distinct][0]}`);
+console.log(`OK: ${versions.size} content-fingerprinted asset references`);
 await import('./offline.mjs');
 await import('./card-rules.mjs');
+await import('./photo-date.mjs');
