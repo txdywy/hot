@@ -1,12 +1,12 @@
 @font-face {
   font-family: "HOT Display";
-  src: url("./fonts/anton.woff2") format("woff2");
+  src: url("./fonts/anton.woff2?v=hd0fa07ff63dd60cbc0e2f58e") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: "HOT Varsity";
-  src: url("./fonts/graduate.woff2") format("woff2");
+  src: url("./fonts/graduate.woff2?v=hbe007a2cb32338395f23479d") format("woff2");
   font-weight: 400;
   font-display: swap;
 }

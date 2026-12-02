@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash, webcrypto} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createContext, runInContext} from 'node:vm';
 
@@ -12,17 +13,19 @@ const storage = {
 };
 const asset = version => origin + 'assets/app.js?v=' + version;
 let started, unblock;
+const responses = new Map();
 const blocked = new Promise(resolve => { started = resolve; });
 const release = new Promise(resolve => { unblock = resolve; });
+const js = body => new Response(body, {headers: {'content-type': 'application/javascript; charset=utf-8'}});
 const worker = createContext({
-  URL, Response, self: {registration: {scope: origin}, addEventListener() {}},
+  URL, Response, crypto: webcrypto, self: {registration: {scope: origin}, addEventListener() {}},
   caches: {open: async () => storage},
   fetch: async url => {
     if (url === asset(2)) {
       started();
       await release;
     }
-    return new Response('script');
+    return responses.get(url)?.clone() || js('script');
   },
 });
 runInContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), worker);
@@ -41,6 +44,26 @@ assert.ok(!cache.has(asset(1)));
 
 const event = {preloadResponse: new Response('Unavailable', {status: 503}), waitUntil() {}};
 assert.match(await (await worker.fromNetworkFirst(event)).text(), /app\.js\?v=3/);
+// A failed promotion keeps the last offline copy intact.
+const source = 'new editor body';
+const hash = createHash('sha256').update(source).digest('hex');
+const path = './assets/app.js?v=h' + hash.slice(0, 24);
+const url = new URL(path, origin).href;
+const newestPage = () => new Response('<meta name="hot-asset-integrity" content="' + path + '=' + hash +
+  '"><script src="' + path + '"></script>');
+responses.set(url, new Response('<html>Fallback</html>', {headers: {'content-type': 'text/html'}}));
+await assert.rejects(worker.keep(newestPage(), 5), /Not saved/);
+assert.match(await (await storage.match(origin)).text(), /app\.js\?v=3/);
+assert.ok(!cache.has(url));
+responses.set(url, js('stale body'));
+await assert.rejects(worker.keep(newestPage(), 6), /Not saved/);
+assert.match(await (await storage.match(origin)).text(), /app\.js\?v=3/);
+assert.ok(!cache.has(url));
+responses.set(url, js(source));
+await worker.keep(newestPage(), 7);
+assert.equal(await (await storage.match(url)).text(), source);
+assert.match(await (await storage.match(origin)).text(), /hot-asset-integrity/);
+
 cache.delete(origin);
 assert.equal((await worker.fromNetworkFirst(event)).status, 503);
-console.log('Offline update ordering, retained deployments and HTTP fallback: OK');
+console.log('Offline update ordering, retained deployments, content verification and HTTP fallback: OK');

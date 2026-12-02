@@ -148,7 +148,7 @@ for (const [name, way] of runs) {
   if (way === 'download') {
     await page.waitForTimeout(300);
     r.check(downloads.length === 1 && /^HOT-[A-Z0-9]+-(JERSEY|TICKET|PATCH)-\d{8}-1\.jpg$/.test(downloads[0]), `${label}: first tap did not download (got ${downloads.join(', ') || 'nothing'})`);
-    r.check(/已保存/.test(result.title), `${label}: result window does not say saved (${result.title})`);
+    r.check(!/已保存/.test(result.title), label + ': download unexpectedly claims storage');
   }
   if (way === 'hold') {
     r.check(result.src === 'data:', `${label}: WeChat needs the picture as data, got ${result.src}`);
@@ -161,13 +161,20 @@ for (const [name, way] of runs) {
     await until(page, () => window.shared.length === 1, null, 3000, 'the share');
     const shared = await page.evaluate(() => window.shared[0][0]);
     r.check(/^HOT-.+\.jpg image\/jpeg \d{5,}$/.test(shared), `${label}: shared ${shared}`);
-    r.check(/好了/.test(await page.textContent('#result-title')), `${label}: no done note after sharing`);
+    r.check(/已交给分享菜单/.test(await page.textContent('#share-status')), label + ': missing share handoff note');
+    r.check(!/已保存/.test(await page.textContent('#result-title')), label + ': share unexpectedly claims storage');
   }
   if (way === 'dialog') {
     r.check(result.download && result.first === 'download', `${label}: 下载照片 is not the main button`);
     await page.click('#download');
     await page.waitForTimeout(300);
     r.check(downloads.length === 1, `${label}: download did not start`);
+  }
+
+  r.check(await page.isVisible('#confirm-saved'), label + ': manual save confirmation is absent');
+  if (way !== 'hold') {
+    await page.click('#confirm-saved');
+    r.check(/已保存/.test(await page.textContent('#result-title')), label + ': no confirmation after Save');
   }
 
   // The Back button closes the window instead of leaving the page.
