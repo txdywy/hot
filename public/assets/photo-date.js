@@ -21,7 +21,7 @@ function readDate(view, start, little, entry) {
   return {year, month, day};
 }
 
-// Tags: 0x9003 taken, 0x9004 digitised (scans), 0x0132 last changed.
+// Only DateTimeOriginal describes capture. Digitizing/editing can happen years later.
 function readTiff(view, start) {
   const order = view.getUint16(start);
   const little = order === 0x4949;
@@ -37,13 +37,13 @@ function readTiff(view, start) {
       const tag = view.getUint16(entry, little);
       if (tag === 0x8769) exif = view.getUint32(entry + 8, little);
       else if (tag === 0x0112 && view.getUint16(entry + 2, little) === 3) found.turn = view.getUint16(entry + 8, little);
-      else if (tag === 0x9003 || tag === 0x9004 || tag === 0x0132) found[tag] = readDate(view, start, little, entry);
+      else if (tag === 0x9003) found.date = readDate(view, start, little, entry);
     }
     return exif;
   };
   const exif = walk(view.getUint32(start + 4, little));
   if (exif) walk(exif);
-  return {date: found[0x9003] || found[0x9004] || found[0x0132] || null, turn: found.turn || 1};
+  return {date: found.date || null, turn: found.turn || 1};
 }
 
 // iOS 12 and 13 have no Blob arrayBuffer; FileReader works everywhere.
@@ -145,4 +145,60 @@ export async function photoDate(file) {
 export async function photoTurn(file) {
   const turn = (await photoFacts(file)).turn;
   return turn >= 1 && turn <= 8 ? turn : 1;
+}
+
+// Probe common formats without asking the browser to decode their pixels first.
+// Unknown formats (including HEIC on native Safari) still use the post-load cap.
+export async function photoDimensions(file) {
+  try {
+    let bytes = new Uint8Array(await readStart(file, 65536));
+    const v = new DataView(bytes.buffer);
+    const four = i => String.fromCharCode(bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]);
+    const dims = (width, height) => width > 0 && height > 0 ? {width, height} : null;
+    if (bytes.length >= 24 && v.getUint32(0) === 0x89504e47 && v.getUint32(4) === 0x0d0a1a0a && four(12) === 'IHDR') {
+      return dims(v.getUint32(16), v.getUint32(20));
+    }
+    if (bytes.length >= 10 && (four(0) === 'GIF8') && (bytes[4] === 55 || bytes[4] === 57) && bytes[5] === 97) {
+      return dims(v.getUint16(6, true), v.getUint16(8, true));
+    }
+    if (bytes.length >= 30 && four(0) === 'RIFF' && four(8) === 'WEBP') {
+      const type = four(12);
+      if (type === 'VP8X') {
+        const n = i => bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16);
+        return dims(n(24) + 1, n(27) + 1);
+      }
+      if (type === 'VP8L' && bytes[20] === 0x2f) {
+        const bits = v.getUint32(21, true);
+        return dims((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+      }
+      if (type === 'VP8 ' && bytes[23] === 0x9d && bytes[24] === 1 && bytes[25] === 0x2a) {
+        return dims(v.getUint16(26, true) & 0x3fff, v.getUint16(28, true) & 0x3fff);
+      }
+    }
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+    let start = 0;
+    const at = i => bytes[i - start];
+    let i = 2;
+    for (let count = 0; count < 4096 && i + 1 < file.size; count++) {
+      if (i + 12 > start + bytes.length) {
+        bytes = new Uint8Array(await readSlice(file, i, Math.min(file.size, i + 65536)));
+        start = i;
+      }
+      if (at(i++) !== 0xff) return null;
+      const marker = at(i);
+      if (marker === 0xff) continue;
+      i++;
+      if (marker === 0xda || marker === 0xd9 || marker === 0 || marker === undefined) return null;
+      if (marker === 0xd8 || marker === 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      const length = (at(i) << 8) + at(i + 1);
+      if (length < 2 || i + length > file.size) return null;
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc && length >= 8) {
+        return dims((at(i + 5) << 8) + at(i + 6), (at(i + 3) << 8) + at(i + 4));
+      }
+      i += length;
+    }
+  } catch {
+    // A failed/truncated header probe does not prevent the usual decode error.
+  }
+  return null;
 }

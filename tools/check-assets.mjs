@@ -81,3 +81,4 @@ console.log(`OK: ${versions.size} content-fingerprinted asset references`);
 await import('./offline.mjs');
 await import('./card-rules.mjs');
 await import('./photo-date.mjs');
+await import('./export-race.mjs');

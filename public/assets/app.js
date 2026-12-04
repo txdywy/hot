@@ -1,7 +1,7 @@
 import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h27efa048de7cf187ad9bcdf1';
 import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=he7af0b93fe851cc64e0197f8';
 import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
-import {photoDate, photoTurn, readStart} from './photo-date.js?v=h81a74e2fbb1c13627a80e9fd';
+import {photoDate, photoTurn, photoDimensions, readStart} from './photo-date.js?v=h8fb773141ca91743048adaa2';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
 
 const $ = id => document.getElementById(id);
@@ -40,7 +40,7 @@ const ratios = [['original', '原图'], ['3:4', '3:4'], ['1:1', '1:1'], ['9:16',
 const maxImportSize = 50 * 1024 * 1024;
 // A small file can still hold an enormous picture; decoding it could run a phone
 // out of memory. 250 million pixels leaves room for 200-megapixel camera photos.
-const maxImportPixels = 250000000;
+const maxImportPixels = 50000000;
 // iPhones refuse canvases over about 16.7 million pixels, so the finished picture
 // stays under that, and its long edge under 4096.
 const exportEdge = 4096;
@@ -972,16 +972,21 @@ function turnCanvas(ctx, turn, w, h) {
   ctx.transform(a, b, c, d, e, f);
 }
 
+function checkImportDimensions(width, height) {
+  if (width * height <= maxImportPixels) return;
+  const error = new Error('Too many pixels');
+  error.name = 'TooManyPixels';
+  throw error;
+}
+
 async function readPhoto(file) {
+  const dimensions = await photoDimensions(file);
+  if (dimensions) checkImportDimensions(dimensions.width, dimensions.height);
   const url = URL.createObjectURL(file);
   try {
     const [photo, upright] = await Promise.all([loadImage(url), browserTurnsPhotos()]);
     const turn = upright ? 1 : await photoTurn(file);
-    if (photo.naturalWidth * photo.naturalHeight > maxImportPixels) {
-      const error = new Error('Too many pixels');
-      error.name = 'TooManyPixels';
-      throw error;
-    }
+    checkImportDimensions(photo.naturalWidth, photo.naturalHeight);
     const scale = Math.min(1, exportEdge / Math.max(photo.naturalWidth, photo.naturalHeight),
       Math.sqrt(exportPixels / (photo.naturalWidth * photo.naturalHeight)));
     const width = Math.max(1, Math.round(photo.naturalWidth * scale));
@@ -1056,7 +1061,7 @@ async function importPhoto(file) {
     if (first) showChoices();
   } catch (error) {
     if (version !== importVersion) return;
-    const heic = await isHeic(file);
+    const heic = error && error.name === 'TooManyPixels' ? false : await isHeic(file);
     if (version !== importVersion) return;
     if (error && error.name === 'TooManyPixels') {
       showProblem('这张图太大，换一张试试。', '这张图片的像素太多，手机打不开。可以先把它缩小，或者截个屏，再选截屏。');
@@ -1363,6 +1368,12 @@ async function exportPhoto() {
   updateBar();
   const version = importVersion;
   const revision = editRevision;
+  function exportOutdated() {
+    if (version !== importVersion) return true;
+    if (revision === editRevision) return false;
+    showProblem('照片设置已修改，请按当前预览重新制作。');
+    return true;
+  }
   const source = image;
   const {team, style, ratio, x, y, mark} = state;
   const copy = words();
@@ -1372,17 +1383,17 @@ async function exportPhoto() {
     const [, logo] = await Promise.all([fontsForSaving(), logoReady(team)]);
     // Painting the full-size photo blocks the page for a moment, so show 正在制作… first.
     await nextPaint();
-    if (version !== importVersion) return;
+    if (exportOutdated()) return;
     const [w, h] = windowShape(source, ratio);
     paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {
       x, y, mark, logo: logos[team.id] ? logo : logoFor(team),
     });
     const blob = await encode(canvas);
-    if (version !== importVersion) return;
+    if (exportOutdated()) return;
     if (sharePending) shareBroken = true;
     // WeChat's long-press menu cannot save a blob: picture, so it gets the image data itself.
     const data = holdToSave() ? await dataUrl(blob) : '';
-    if (version !== importVersion) return;
+    if (exportOutdated()) return;
     clearResult();
     resultUrl = URL.createObjectURL(blob);
     resultRevision = revision;
