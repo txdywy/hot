@@ -78,8 +78,8 @@ function logoVersion(url) {
 // halfway, the previous saved copy stays whole and still opens offline.
 function keep(response, order) {
   var job = saveQueue.then(function () {
-    if (order < savedOrder) return;
-    return savePage(response).then(function () { savedOrder = order; });
+    if (order < savedOrder) return false;
+    return savePage(response).then(function () { savedOrder = order; return true; });
   });
   saveQueue = job.catch(function () {});
   return job;
@@ -179,7 +179,18 @@ function fromNetworkFirst(event) {
   });
   return network.then(function (response) {
     if (response.ok && /text\/html/.test(response.headers.get('content-type') || '')) {
-      event.waitUntil(keep(response.clone(), order).catch(function () {}));
+      // A Pages rollout can expose new HTML before every asset is available.
+      // Do not hand a client HTML whose scripts we would reject on its next fetch.
+      return keep(response.clone(), order).then(function (verified) {
+        return verified ? response : savedPage().then(function (saved) { return saved || response; });
+      }).catch(function () {
+        return savedPage().then(function (saved) {
+          if (saved) return saved;
+          return new Response('The editor is temporarily updating. Please refresh shortly. 编辑器正在更新，请稍后刷新。', {
+            status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}
+          });
+        });
+      });
     }
     if (response.status >= 500) return savedPage().then(function (saved) { return saved || response; });
     return response;
@@ -189,7 +200,9 @@ function fromNetworkFirst(event) {
 }
 
 function savedPage() {
-  return caches.open(CACHE).then(function (cache) { return cache.match(PAGE); });
+  return caches.open(CACHE).then(function (cache) {
+    return cache.match(PAGE).then(function (active) { return active || cache.match(PREVIOUS); });
+  });
 }
 
 function fromSavedFirst(event, versioned) {
