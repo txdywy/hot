@@ -326,7 +326,7 @@ if (engine === 'chromium') {
   await context.close();
 }
 
-// Keep the JPEG name and saved state tied to the frame that was encoded.
+// Editing during encoding must discard the stale result rather than hand it off.
 {
   const label = 'edit during export';
   const {context, page} = await open(browser, server.url, phones.desktop, r.problems, label);
@@ -340,17 +340,20 @@ if (engine === 'chromium') {
   await page.click('#bar-main');
   await until(page, () => Boolean(window.finishExport));
   await page.click('[data-style="ticket"]');
-  await page.evaluate(() => window.finishExport());
-  await until(page, () => document.querySelector('#result').open);
-  r.check((await page.locator('#download').getAttribute('download')).includes('-JERSEY-'), `${label}: JPG was named using the edited style`);
-  await page.click('#download');
-  await page.click('#result-close');
+  await page.evaluate(() => { window.finishExport(); window.finishExport = null; });
+  await until(page, () => document.querySelector('#bar-hint').textContent.includes('照片设置已修改'));
+  r.check(!(await page.locator('#result').isVisible()), `${label}: stale JPEG opened a result window`);
   const warns = await page.evaluate(() => {
     const event = new Event('beforeunload', {cancelable: true});
     window.dispatchEvent(event);
     return event.defaultPrevented;
   });
-  r.check(warns, `${label}: saving the older JPEG cleared the current edit warning`);
+  r.check(warns, `${label}: discarding the stale JPEG cleared the current edit warning`);
+  await page.click('#bar-main');
+  await until(page, () => Boolean(window.finishExport));
+  await page.evaluate(() => window.finishExport());
+  await until(page, () => document.querySelector('#result').hasAttribute('open'));
+  r.check((await page.locator('#download').getAttribute('download')).includes('-TICKET-'), `${label}: retry used the old style`);
   await context.close();
 }
 
