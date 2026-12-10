@@ -18,7 +18,7 @@ const blocked = new Promise(resolve => { started = resolve; });
 const release = new Promise(resolve => { unblock = resolve; });
 const js = body => new Response(body, {headers: {'content-type': 'application/javascript; charset=utf-8'}});
 const worker = createContext({
-  URL, Response, crypto: webcrypto, self: {registration: {scope: origin}, addEventListener() {}},
+  URL, Response, AbortController, setTimeout, clearTimeout, crypto: webcrypto, self: {registration: {scope: origin}, addEventListener() {}},
   caches: {open: async () => storage},
   fetch: async url => {
     if (url === asset(2)) {
@@ -75,3 +75,31 @@ cache.delete(url);
 responses.set(url, js('stale body'));
 assert.equal((await navigate()).status, 503, 'missing working snapshot must not serve a broken editor');
 console.log('Offline update ordering, retained deployments, content verification and HTTP fallback: OK');
+
+// The portable worker test also covers a preload implementation that never
+// returns, and verifies that stalled refreshes release the serialization queue.
+responses.set(url, js(source));
+await navigate();
+worker.NAVIGATION_TIMEOUT = 150;
+const hung = new Promise(() => {});
+assert.match(await (await worker.fromNetworkFirst({preloadResponse: hung})).text(), /hot-asset-integrity/,
+  'hung navigation must return its verified predecessor');
+const ordinaryFetch = worker.fetch;
+let cancelled = false;
+worker.fetch = async (request, {signal} = {}) => {
+  if (request !== asset(4)) return ordinaryFetch(request);
+  return new Promise((yes, no) => {
+    signal.addEventListener('abort', () => {
+      cancelled = true;
+      no(new Error('cancelled stalled asset'));
+    }, {once: true});
+  });
+};
+const candidate = () => worker.fromNetworkFirst({preloadResponse: new Response(
+  '<script src="./assets/app.js?v=4"></script>', {headers: {'content-type': 'text/html'}})});
+assert.match(await (await candidate()).text(), /hot-asset-integrity/, 'stalling assets must not publish partial HTML');
+await worker.saveQueue;
+assert.ok(cancelled && !cache.has(asset(4)), 'staged asset must be cancelled and discarded');
+worker.fetch = ordinaryFetch;
+assert.match(await (await candidate()).text(), /app\.js\?v=4/, 'a healthy next navigation must not wait for the stalled one');
+console.log('Bounded navigation and asset cancellation release the offline refresh queue: OK');

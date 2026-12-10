@@ -9,8 +9,9 @@ const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8'};
 
-export async function serve() {
+export async function serve(intercept = () => false) {
   const server = createServer(async (request, response) => {
+    if (intercept(request, response)) return;
     const path = normalize(decodeURIComponent(new URL(request.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     try {
       const body = await readFile(join(site, path.endsWith('/') ? path + 'index.html' : path));

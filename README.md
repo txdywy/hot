@@ -68,7 +68,7 @@ logo 会出现在选队卡片上，以及球衣（左下）、球票（存根顶
 - `tools/layout.mjs`：12 种屏幕尺寸，普通字号和大字号，检查不出界、按钮够大、文字不被截断
 - `tools/edges.mjs`：选错文件、HEIC、拖动照片、iPhone 分享菜单卡住、看大图、拖入照片、logo
 
-Chromium（安卓、鸿蒙、安卓微信的内核）和 WebKit（iPhone Safari、iPhone 微信的内核）各跑一遍，截图作为 artifact 保留 14 天。本地运行：
+Chromium（安卓、鸿蒙、安卓微信的内核）和 WebKit（iPhone Safari、iPhone 微信的内核）各跑一遍，截图作为 artifact 保留 14 天。离线验证使用真实 Service Worker 和本地 HTTP：CI 的 WebKit 检查断开连接后能恢复离线副本；挂起请求的完整浏览器回归在 Chromium 边界测试中跑，也可用 `ENGINE=webkit node tools/offline-browser.mjs` 本地运行。构建检查还会独立测试请求超时、取消以及缓存不被部分更新覆盖。本地运行：
 
 ```sh
 npm install --no-save --no-package-lock playwright@1.49.1 acorn@8.14.0
