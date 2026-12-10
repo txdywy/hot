@@ -18,7 +18,7 @@ const blocked = new Promise(resolve => { started = resolve; });
 const release = new Promise(resolve => { unblock = resolve; });
 const js = body => new Response(body, {headers: {'content-type': 'application/javascript; charset=utf-8'}});
 const worker = createContext({
-  URL, Response, crypto: webcrypto, self: {registration: {scope: origin}, addEventListener() {}},
+  URL, Response, setTimeout, clearTimeout, crypto: webcrypto, self: {registration: {scope: origin}, addEventListener() {}},
   caches: {open: async () => storage},
   fetch: async url => {
     if (url === asset(2)) {

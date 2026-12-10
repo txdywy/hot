@@ -20,6 +20,32 @@ var PREVIOUS = new URL('?hot-cache=previous', PAGE).href;
 var pageOrder = 0;
 var savedOrder = 0;
 var saveQueue = Promise.resolve();
+var NAVIGATION_TIMEOUT = 3000;
+var INSTALL_TIMEOUT = 10000;
+
+// A stalled response is not the same as an offline error. Limit both the initial
+// response and the assets needed to verify it; abort fetches where supported.
+function beforeDeadline(deadline, work) {
+  var remaining = deadline - Date.now();
+  if (remaining <= 0) return Promise.reject(new Error('Editor update timed out'));
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  return new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () {
+      reject(new Error('Editor update timed out'));
+      if (controller) controller.abort();
+    }, remaining);
+    Promise.resolve().then(function () {
+      return work(controller ? controller.signal : undefined);
+    }).then(function (value) {
+      clearTimeout(timer);
+      resolve(value);
+    }, function (error) {
+      clearTimeout(timer);
+      if (controller) controller.abort();
+      reject(error);
+    });
+  });
+}
 
 function assetsIn(html) {
   var found = {}, pattern = /(?:href|src)="(\.\/assets\/[^"]+)"/g, match;
@@ -76,10 +102,10 @@ function logoVersion(url) {
 // Saves every file the page names, and only once all of them are saved replaces
 // the saved page and drops the files it no longer names. If the connection drops
 // halfway, the previous saved copy stays whole and still opens offline.
-function keep(response, order) {
+function keep(response, order, deadline) {
   var job = saveQueue.then(function () {
     if (order < savedOrder) return false;
-    return savePage(response).then(function () { savedOrder = order; return true; });
+    return savePage(response, deadline || Date.now() + INSTALL_TIMEOUT).then(function () { savedOrder = order; return true; });
   });
   saveQueue = job.catch(function () {});
   return job;
@@ -89,65 +115,74 @@ function pageAssets(response) {
   return response ? response.clone().text().then(assetsIn) : Promise.resolve({}); // old-ok: Response.text
 }
 
-function savePage(response) {
-  return response.clone().text().then(function (html) { // old-ok: Response.text, not Blob
-    var wanted = assetsIn(html);
-    var manifest = manifestIn(html);
-    if (manifest && Object.keys(wanted).some(function (url) { return !manifest[url]; })) {
-      throw new Error('Asset manifest is incomplete');
-    }
-    if (!Object.keys(wanted).some(function (url) { return url.indexOf(PAGE + 'assets/app.js?') === 0; })) {
-      throw new Error('Editor entry point missing from the page');
-    }
-    return caches.open(CACHE).then(function (cache) {
-      return Promise.all([cache.keys(), cache.match(PAGE), cache.match(PREVIOUS)]).then(function (existing) {
-        var keys = existing[0];
-        var current = existing[1];
-        var previous = existing[2];
-        var retained;
-        return Promise.all(Object.keys(wanted).map(function (url) {
-          var digest = manifest ? manifest[url] : null;
-          return cache.match(url).then(function (file) {
-            return validAsset(file, url, digest);
-          }).then(function (valid) {
-            if (valid) return null;
-            return fetch(url, {cache: 'no-cache'}).then(function (file) {
-              return validAsset(file, url, digest).then(function (validFile) {
-                if (!validFile) throw new Error('Not saved: ' + url);
-                return {url: url, file: file};
+function savePage(response, deadline) {
+  // Only read and stage inside the deadline. A timed-out task has no path to
+  // CacheStorage writes, even if a browser does not support aborting its fetches.
+  return beforeDeadline(deadline, function (signal) {
+    return response.clone().text().then(function (html) { // old-ok: Response.text, not Blob
+      var wanted = assetsIn(html);
+      var manifest = manifestIn(html);
+      if (manifest && Object.keys(wanted).some(function (url) { return !manifest[url]; })) {
+        throw new Error('Asset manifest is incomplete');
+      }
+      if (!Object.keys(wanted).some(function (url) { return url.indexOf(PAGE + 'assets/app.js?') === 0; })) {
+        throw new Error('Editor entry point missing from the page');
+      }
+      return caches.open(CACHE).then(function (cache) {
+        return Promise.all([cache.keys(), cache.match(PAGE), cache.match(PREVIOUS)]).then(function (existing) {
+          return Promise.all(Object.keys(wanted).map(function (url) {
+            var digest = manifest ? manifest[url] : null;
+            return cache.match(url).then(function (file) {
+              return validAsset(file, url, digest);
+            }).then(function (valid) {
+              if (valid) return null;
+              return fetch(url, {cache: 'no-cache', signal: signal}).then(function (file) {
+                return validAsset(file, url, digest).then(function (validFile) {
+                  if (!validFile) throw new Error('Not saved: ' + url);
+                  return {url: url, file: file};
+                });
               });
             });
+          })).then(function (staged) {
+            return {cache: cache, wanted: wanted, existing: existing, staged: staged};
           });
-        })).then(function (staged) {
-          // Do not modify any resource in the active snapshot until the entire
-          // new batch has been verified, including shared unversioned fonts/icons.
-          return Promise.all(staged.filter(Boolean).map(function (item) { return cache.put(item.url, item.file); }));
-        }).then(function () {
-          return pageAssets(current).then(function (currentAssets) {
-            var unchanged = Object.keys(currentAssets).length === Object.keys(wanted).length
-              && Object.keys(currentAssets).every(function (url) { return wanted[url]; });
-            if (current && !unchanged) {
-              retained = currentAssets;
-              return cache.put(PREVIOUS, current);
-            }
-            return pageAssets(previous).then(function (previousAssets) { retained = previousAssets; });
-          });
-        }).then(function () {
-          return cache.put(PAGE, response);
-        }).then(function () {
-          // Logos are not named by the page, so once fetched they are kept, until a
-          // newer logo version (logoVersion in teams.js) shows the pictures changed.
-          var newest = 0;
-          keys.forEach(function (request) {
-            if (isLogo(request.url)) newest = Math.max(newest, logoVersion(request.url));
-          });
-          return Promise.all(keys.filter(function (request) {
-            if (isLogo(request.url)) return logoVersion(request.url) < newest;
-            return request.url !== PAGE && request.url !== PREVIOUS
-              && /[?&]v=/.test(request.url) && !wanted[request.url] && !retained[request.url];
-          }).map(function (request) { return cache.delete(request); }));
         });
       });
+    });
+  }).then(function (verified) {
+    // If this navigation used its entire budget, leave the active snapshot alone.
+    if (Date.now() >= deadline) throw new Error('Editor update timed out');
+    var cache = verified.cache;
+    var wanted = verified.wanted;
+    var keys = verified.existing[0];
+    var current = verified.existing[1];
+    var previous = verified.existing[2];
+    var retained;
+    return Promise.all(verified.staged.filter(Boolean).map(function (item) {
+      return cache.put(item.url, item.file);
+    })).then(function () {
+      return pageAssets(current).then(function (currentAssets) {
+        var unchanged = Object.keys(currentAssets).length === Object.keys(wanted).length
+          && Object.keys(currentAssets).every(function (url) { return wanted[url]; });
+        if (current && !unchanged) {
+          retained = currentAssets;
+          return cache.put(PREVIOUS, current);
+        }
+        return pageAssets(previous).then(function (previousAssets) { retained = previousAssets; });
+      });
+    }).then(function () {
+      return cache.put(PAGE, response);
+    }).then(function () {
+      // Keep on-demand artwork until a newer logo version is present.
+      var newest = 0;
+      keys.forEach(function (request) {
+        if (isLogo(request.url)) newest = Math.max(newest, logoVersion(request.url));
+      });
+      return Promise.all(keys.filter(function (request) {
+        if (isLogo(request.url)) return logoVersion(request.url) < newest;
+        return request.url !== PAGE && request.url !== PREVIOUS
+          && /[?&]v=/.test(request.url) && !wanted[request.url] && !retained[request.url];
+      }).map(function (request) { return cache.delete(request); }));
     });
   });
 }
@@ -155,9 +190,12 @@ function savePage(response) {
 self.addEventListener('install', function (event) {
   // The first visit has just downloaded these files; the browser's own cache
   // usually hands them over without another trip.
-  event.waitUntil(fetch(PAGE).then(function (response) {
+  var deadline = Date.now() + INSTALL_TIMEOUT;
+  event.waitUntil(beforeDeadline(deadline, function (signal) {
+    return fetch(PAGE, {signal: signal});
+  }).then(function (response) {
     if (!response.ok) throw new Error('Editor page unavailable');
-    return keep(response, ++pageOrder);
+    return keep(response, ++pageOrder, deadline);
   }).then(function () { return self.skipWaiting(); }));
 });
 
@@ -174,14 +212,20 @@ function isPage(url) {
 
 function fromNetworkFirst(event) {
   var order = ++pageOrder;
-  var network = Promise.resolve(event.preloadResponse).then(function (preloaded) {
-    return preloaded || fetch(event.request);
+  var deadline = Date.now() + NAVIGATION_TIMEOUT;
+  var network = beforeDeadline(deadline, function (signal) {
+    return Promise.resolve(event.preloadResponse).then(function (preloaded) {
+      if (Date.now() >= deadline) throw new Error('Editor update timed out');
+      return preloaded || fetch(event.request, {signal: signal});
+    });
   });
   return network.then(function (response) {
     if (response.ok && /text\/html/.test(response.headers.get('content-type') || '')) {
       // A Pages rollout can expose new HTML before every asset is available.
       // Do not hand a client HTML whose scripts we would reject on its next fetch.
-      return keep(response.clone(), order).then(function (verified) {
+      return beforeDeadline(deadline, function () {
+        return keep(response.clone(), order, deadline);
+      }).then(function (verified) {
         return verified ? response : savedPage().then(function (saved) { return saved || response; });
       }).catch(function () {
         return savedPage().then(function (saved) {

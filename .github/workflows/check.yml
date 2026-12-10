@@ -42,6 +42,9 @@ jobs:
         run: node tools/smoke.mjs
         env:
           SHOT_DIR: screenshots/smoke
+      - name: Offline editor and weak-network update recovery
+        if: always() && steps.install.outcome == 'success'
+        run: node tools/offline-browser.mjs
       - name: Every screen size, also with large text
         if: always() && steps.install.outcome == 'success'
         run: node tools/layout.mjs
@@ -81,6 +84,9 @@ jobs:
         run: node tools/smoke.mjs
         env:
           SHOT_DIR: screenshots/smoke
+      - name: Offline editor and weak-network update recovery
+        if: always() && steps.install.outcome == 'success'
+        run: node tools/offline-browser.mjs
       - name: Every screen size, also with large text
         if: always() && steps.install.outcome == 'success'
         run: node tools/layout.mjs
