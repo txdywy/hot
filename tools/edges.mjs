@@ -385,6 +385,21 @@ if (engine === 'chromium') {
   await context.close();
 }
 
+// A card link stops steering the page once the choices move away from it, so a
+// reload keeps the style picked since instead of going back to the linked card.
+{
+  const label = 'card link after a change';
+  const {context, page} = await open(browser, server.url + '#card=16&team=luffy', phones.desktop, r.problems, label);
+  await page.locator('#styles [data-style="jersey"]').click();
+  await until(page, () => location.hash === '', null, 3000, 'the card link to leave the address');
+  await page.waitForTimeout(500);
+  await page.reload();
+  await ready(page);
+  r.check(await page.evaluate(() => document.querySelector('#styles [data-style="jersey"]').getAttribute('aria-pressed') === 'true'),
+    `${label}: a reload went back to the linked card`);
+  await context.close();
+}
+
 // A temporary error on the full artwork must not poison the current page.
 {
   const label = 'artwork retry';

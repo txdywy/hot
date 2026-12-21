@@ -441,7 +441,7 @@ export const teams = [
     retiredWord: "JERSEYS IN THE RAFTERS",
     chant: "C-A-T-S, CATS! CATS! CATS!",
     motto: "United We Stand, Divided We Fall",
-    mascot: "The Wildcat & Scratch ; Blue",
+    mascot: "The Wildcat, Scratch & Blue",
     nicknames: ["Wildcats", "Cats", "Big Blue Nation (BBN)"],
     moments: [[1948, "FIRST NCAA TITLE", "鲁普时代首冠"], [1996, "THE UNTOUCHABLES", "不可战胜之师"], [2012, "38-2 CHAMPIONS", "38胜2负登顶"]],
     story: "八冠蓝色王朝，NCAA历史胜场最多",
@@ -5692,7 +5692,7 @@ const characterDetails = {
   marron: {titles: '龟仙屋的小女儿', retiredWord: '家人', retired: [['K', '克林'], ['18', '人造人18号']], moments: [[1994, '首次登场', '克林和18号的女儿'], [2015, '《龙珠超》', '和家人一起登场']], facts: [['父母', '克林、人造人18号']]},
   'king-kai': {titles: '北银河界王', retiredWord: '传授', retired: [['KK', '界王拳'], ['SB', '元气弹']], moments: [[1989, '首次登场', '悟空在界王星修行'], [1989, '传授绝技', '界王拳与元气弹']], facts: [['宠物', '猴子泡泡、蟋蟀格雷戈里'], ['居所', '北界王星']]},
   dende: {titles: '地球之神', retiredWord: '能力', retired: [['HL', '治愈'], ['DB', '创造龙珠']], moments: [[1990, '首次登场', '纳美克星的少年'], [1992, '成为天神', '接任地球之神']], facts: [['故乡', '那美克星'], ['居所', '天神殿']]},
-  'supreme-kai': {titles: '东界王神', retiredWord: '能力', retired: [['TP', '瞬间移动'], ['KS', '界王神剑']], moments: [[1994, '首次登场', '化名辛参加武道会'], [1995, '界王神界', '让悟饭拔出界王神剑']], facts: [['侍从', '杰比特'], ['居所', '界王神界']]},
+  'supreme-kai': {titles: '第七宇宙界王神', retiredWord: '能力', retired: [['TP', '瞬间移动'], ['KS', '界王神剑']], moments: [[1994, '首次登场', '化名辛参加武道会'], [1995, '界王神界', '让悟饭拔出界王神剑']], facts: [['侍从', '杰比特'], ['居所', '界王神界']]},
   kibito: {titles: '界王神侍从', retiredWord: '能力', retired: [['TP', '瞬间移动'], ['HL', '治愈']], moments: [[1994, '首次登场', '跟随东界王神参加武道会'], [1995, '波塔拉合体', '与东界王神合为杰比特神']], facts: [['侍奉', '东界王神']]},
   'elder-kai': {titles: '第十五代界王神', retiredWord: '仪式', retired: [['UP', '潜力解放']], moments: [[1995, '首次登场', '从界王神剑中解脱'], [1995, '潜力解放', '唤醒悟饭的潜能']], facts: [['后辈', '东界王神'], ['道具', '波塔拉耳环']]},
   raditz: {titles: '赛亚人战士', retiredWord: '招式', retired: [['DS', '双重炮'], ['SP', '战斗力探测器']], moments: [[1989, '首次登场', '揭开悟空的赛亚人身世'], [1989, '并肩作战', '悟空与比克第一次联手']], facts: [['弟弟', '孙悟空'], ['父亲', '巴达克'], ['配音', '千叶繁']]},
@@ -5722,7 +5722,7 @@ const characterDetails = {
   'future-mai': {titles: '抵抗军成员', retiredWord: '装备', retired: [['RF', '步枪']], moments: [[2016, '首次登场', '《龙珠超》未来特兰克斯篇']], facts: [['同伴', '未来特兰克斯'], ['世界', '未来世界']]},
   'goku-black': {titles: '未来入侵者', retiredWord: '招式', retired: [['SSR', '超级赛亚人玫红'], ['BK', '黑色龟派气功']], moments: [[2016, '首次登场', '出现在未来世界'], [2016, '玫红形态', '首次变身超级赛亚人玫红']], facts: [['真身', '扎马斯'], ['搭档', '未来扎马斯']]},
   zamasu: {titles: '界王神候补', retiredWord: '能力', retired: [['IM', '不死之身'], ['HL', '治愈']], moments: [[2016, '首次登场', '第十宇宙界王神候补'], [2016, '合体扎马斯', '与黑悟空波塔拉合体']], facts: [['宇宙', '第十宇宙'], ['计划', '人类零计划']]},
-  zeno: {titles: '全王', retiredWord: '能力', retired: [['ER', '抹除']], moments: [[2016, '首次登场', '统领所有宇宙'], [2017, '力量大会', '召集八个宇宙']], facts: [['侍从', '大神官'], ['配音', '小野坂昌也']]},
+  zeno: {titles: '万物之王', retiredWord: '能力', retired: [['ER', '抹除']], moments: [[2016, '首次登场', '统领所有宇宙'], [2017, '力量大会', '召集八个宇宙']], facts: [['侍从', '大神官'], ['配音', '小野坂昌也']]},
   jiren: {titles: '骄傲战队王牌', retiredWord: '招式', retired: [['PI', '能量冲击'], ['GW', '凝视']], moments: [[2017, '力量大会', '第十一宇宙最强'], [2018, '最后对决', '对战自在极意的悟空']], facts: [['宇宙', '第十一宇宙'], ['队伍', '骄傲战队']]},
   kefla: {titles: '波塔拉合体', retiredWord: '招式', retired: [['SSJ2', '超级赛亚人2'], ['GS', '巨大冲击波']], moments: [[2017, '力量大会', '卡莉芙拉与开尔合体']], facts: [['组成', '卡莉芙拉、开尔'], ['宇宙', '第六宇宙']]},
   uub: {titles: '悟空的弟子', retiredWord: '招式', retired: [['KMH', '龟派气功'], ['FLY', '舞空术']], moments: [[1996, '首次登场', '第28届天下第一武道会'], [1996, '随悟空修行', '《龙珠Z》完结']], facts: [['师父', '孙悟空'], ['前世', '魔人布欧']]},
@@ -5788,6 +5788,36 @@ const wizardingWorld = [
 }));
 
 teams.splice(teams.findIndex(team => team.id === 'hufflepuff') + 1, 0, ...wizardingWorld);
+
+// What the ticket's history lines and the card backs show for each wizarding row.
+// Years in moments are the story's own years.
+const wizardingDetails = {
+  'harry-potter': {titles: 'THE BOY WHO LIVED', retiredWord: 'SIGNATURE SPELLS', retired: [['EXP', 'EXPELLIARMUS'], ['PAT', 'EXPECTO PATRONUM'], ['SEEK', 'SEEKER']], moments: [[1991, 'SORTED INTO GRYFFINDOR', '分进格兰芬多'], [1991, 'YOUNGEST SEEKER', '一百年来最年轻的找球手'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战击败伏地魔']], facts: [['WAND', 'HOLLY & PHOENIX FEATHER'], ['PATRONUS', 'STAG'], ['OWL', 'HEDWIG']]},
+  'hermione-granger': {titles: 'BRIGHTEST WITCH OF HER AGE', retiredWord: 'SIGNATURE SPELLS', retired: [['WL', 'WINGARDIUM LEVIOSA'], ['ALO', 'ALOHOMORA'], ['OBL', 'OBLIVIATE']], moments: [[1991, 'TROLL IN THE BATHROOM', '万圣节巨怪事件后结为好友'], [1994, 'TIME-TURNER', '用时间转换器救下巴克比克'], [1995, "DUMBLEDORE'S ARMY", '提议成立邓布利多军']], facts: [['WAND', 'VINE & DRAGON HEARTSTRING'], ['PATRONUS', 'OTTER'], ['CAT', 'CROOKSHANKS']]},
+  'ron-weasley': {titles: 'GRYFFINDOR KEEPER', retiredWord: 'KNOWN FOR', retired: [['CHESS', 'WIZARD CHESS'], ['KEEP', 'KEEPER'], ['WL', 'WINGARDIUM LEVIOSA']], moments: [[1992, 'GIANT CHESS', '巫师棋局里舍身成全'], [1996, 'KEEPER', '守门帮格兰芬多夺得魁地奇杯'], [1998, 'DESTROYS THE LOCKET', '用宝剑摧毁挂坠盒魂器']], facts: [['WAND', 'WILLOW & UNICORN HAIR'], ['PATRONUS', 'JACK RUSSELL TERRIER'], ['RAT', 'SCABBERS']]},
+  'albus-dumbledore': {titles: 'HEADMASTER OF HOGWARTS', retiredWord: 'KNOWN FOR', retired: [['1945', 'DEFEATED GRINDELWALD'], ['OTP', 'ORDER OF THE PHOENIX'], ['ELD', 'ELDER WAND']], moments: [[1945, 'DEFEATS GRINDELWALD', '决斗击败格林德沃'], [1981, 'PRIVET DRIVE', '把婴儿哈利送到女贞路'], [1997, 'ASTRONOMY TOWER', '在天文塔倒下']], facts: [['WAND', 'ELDER WAND'], ['PATRONUS', 'PHOENIX'], ['PHOENIX', 'FAWKES']]},
+  'severus-snape': {titles: 'THE HALF-BLOOD PRINCE', retiredWord: 'KNOWN FOR', retired: [['SEC', 'SECTUMSEMPRA'], ['OCC', 'OCCLUMENCY'], ['POT', 'POTIONS']], moments: [[1991, 'POTIONS MASTER', '哈利的第一堂魔药课'], [1996, 'DEFENCE PROFESSOR', '终于执教黑魔法防御术'], [1998, 'ALWAYS', '临终把记忆交给哈利']], facts: [['PATRONUS', 'DOE'], ['HOUSE', 'SLYTHERIN'], ['ALIAS', 'HALF-BLOOD PRINCE']]},
+  'rubeus-hagrid': {titles: 'KEEPER OF KEYS AND GROUNDS', retiredWord: 'CREATURES', retired: [['FANG', 'FANG'], ['NOR', 'NORBERT'], ['BB', 'BUCKBEAK']], moments: [[1991, "YOU'RE A WIZARD, HARRY", '告诉哈利他是巫师'], [1993, 'PROFESSOR', '开始教保护神奇动物课'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['DOG', 'FANG'], ['HOME', "HAGRID'S HUT"], ['WAND', 'OAK, SNAPPED']]},
+  'draco-malfoy': {titles: 'SLYTHERIN SEEKER', retiredWord: 'KNOWN FOR', retired: [['SERP', 'SERPENSORTIA'], ['SEEK', 'SEEKER'], ['VC', 'VANISHING CABINET']], moments: [[1991, 'SORTED INTO SLYTHERIN', '分进斯莱特林'], [1992, 'SEEKER', '成为斯莱特林找球手'], [1997, 'VANISHING CABINET', '修好消失柜']], facts: [['WAND', 'HAWTHORN & UNICORN HAIR'], ['FATHER', 'LUCIUS MALFOY'], ['HOUSE', 'SLYTHERIN']]},
+  'luna-lovegood': {titles: "DUMBLEDORE'S ARMY", retiredWord: 'KNOWN FOR', retired: [['SPEC', 'SPECTRESPECS'], ['QUIB', 'THE QUIBBLER'], ['THES', 'THESTRALS']], moments: [[1995, 'HOGWARTS EXPRESS', '在列车上与哈利相识'], [1996, 'DEPARTMENT OF MYSTERIES', '神秘事务司之战'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['PATRONUS', 'HARE'], ['HOUSE', 'RAVENCLAW'], ['FATHER', 'XENOPHILIUS']]},
+  'neville-longbottom': {titles: 'SWORD OF GRYFFINDOR', retiredWord: 'KNOWN FOR', retired: [['HERB', 'HERBOLOGY'], ['SWORD', 'SWORD OF GRYFFINDOR'], ['DA', "DUMBLEDORE'S ARMY"]], moments: [[1992, 'TEN POINTS', '挺身阻拦朋友，赢得关键十分'], [1996, 'DEPARTMENT OF MYSTERIES', '神秘事务司之战'], [1998, 'KILLS NAGINI', '用宝剑斩杀纳吉尼']], facts: [['TOAD', 'TREVOR'], ['GRAN', 'AUGUSTA'], ['LATER', 'HERBOLOGY PROFESSOR']]},
+  'ginny-weasley': {titles: 'GRYFFINDOR CHASER', retiredWord: 'KNOWN FOR', retired: [['BB', 'BAT-BOGEY HEX'], ['CHA', 'CHASER'], ['DA', "DUMBLEDORE'S ARMY"]], moments: [[1992, 'CHAMBER OF SECRETS', '被日记本带进密室'], [1996, 'SEEKER', '代替哈利出任找球手'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['PATRONUS', 'HORSE'], ['LATER', 'HOLYHEAD HARPIES'], ['HOUSE', 'GRYFFINDOR']]},
+  'sirius-black': {titles: "HARRY'S GODFATHER", retiredWord: 'KNOWN FOR', retired: [['PAD', 'PADFOOT'], ['MAR', 'THE MARAUDERS'], ['MC', 'FLYING MOTORBIKE']], moments: [[1993, 'ESCAPES AZKABAN', '从阿兹卡班越狱'], [1994, 'FLIES ON BUCKBEAK', '骑巴克比克逃走'], [1996, 'DEPARTMENT OF MYSTERIES', '神秘事务司之战']], facts: [['ANIMAGUS', 'BLACK DOG'], ['HOME', '12 GRIMMAULD PLACE'], ['ALIAS', 'SNUFFLES']]},
+  'remus-lupin': {titles: 'DEFENCE PROFESSOR', retiredWord: 'SIGNATURE SPELLS', retired: [['RID', 'RIDDIKULUS'], ['PAT', 'EXPECTO PATRONUM'], ['MOO', 'MOONY']], moments: [[1993, 'DEFENCE PROFESSOR', '执教黑魔法防御术'], [1993, 'PATRONUS LESSONS', '教哈利守护神咒'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['ALIAS', 'MOONY'], ['WIFE', 'NYMPHADORA TONKS'], ['SON', 'TEDDY']]},
+  'minerva-mcgonagall': {titles: 'HEAD OF GRYFFINDOR', retiredWord: 'KNOWN FOR', retired: [['TRA', 'TRANSFIGURATION'], ['PIE', 'PIERTOTUM LOCOMOTOR'], ['CAT', 'ANIMAGUS']], moments: [[1981, 'PRIVET DRIVE', '化身虎斑猫守在女贞路'], [1991, 'A NEW SEEKER', '让哈利一年级进魁地奇队'], [1998, 'DEFENDS HOGWARTS', '唤醒石像保卫城堡']], facts: [['ANIMAGUS', 'TABBY CAT'], ['SUBJECT', 'TRANSFIGURATION'], ['LATER', 'HEADMISTRESS']]},
+  'lord-voldemort': {titles: 'HE WHO MUST NOT BE NAMED', retiredWord: 'DARK ARTS', retired: [['AK', 'AVADA KEDAVRA'], ['HOR', 'HORCRUXES'], ['NAG', 'NAGINI']], moments: [[1981, "GODRIC'S HOLLOW", '袭击波特一家失败'], [1995, 'RETURNS', '在小汉格顿墓地复活'], [1998, 'FALLS', '霍格沃茨之战败亡']], facts: [['BORN', 'TOM MARVOLO RIDDLE'], ['WAND', 'YEW & PHOENIX FEATHER'], ['HOUSE', 'SLYTHERIN']]},
+  'bellatrix-lestrange': {titles: 'DEATH EATER', retiredWord: 'DARK ARTS', retired: [['CRU', 'CRUCIO'], ['MARK', 'DARK MARK'], ['AK', 'AVADA KEDAVRA']], moments: [[1996, 'AZKABAN BREAKOUT', '阿兹卡班集体越狱'], [1996, 'DEPARTMENT OF MYSTERIES', '神秘事务司之战'], [1998, 'BATTLE OF HOGWARTS', '被莫丽·韦斯莱击败']], facts: [['FAMILY', 'BLACK'], ['WAND', 'WALNUT & DRAGON HEARTSTRING'], ['VAULT', 'GRINGOTTS']]},
+  dobby: {titles: 'A FREE ELF', retiredWord: 'KNOWN FOR', retired: [['SOCK', 'THE SOCK'], ['ELF', 'ELF MAGIC'], ['GW', 'GILLYWEED']], moments: [[1992, 'WARNS HARRY', '到女贞路警告哈利'], [1993, 'DOBBY IS FREE', '靠一只袜子获得自由'], [1998, 'MALFOY MANOR', '从马尔福庄园救出众人']], facts: [['WORKS', 'HOGWARTS KITCHENS'], ['FRIEND', 'HARRY POTTER'], ['LOVES', 'SOCKS']]},
+  hedwig: {titles: "HARRY'S OWL", retiredWord: 'KNOWN FOR', retired: [['POST', 'OWL POST'], ['SNOW', 'SNOWY OWL']], moments: [[1991, 'BIRTHDAY GIFT', '海格送给哈利的十一岁生日礼物'], [1995, 'OWL POST', '替哈利给小天狼星送信'], [1997, 'SEVEN POTTERS', '七个波特之夜']], facts: [['SPECIES', 'SNOWY OWL'], ['GIFT FROM', 'HAGRID'], ['BOUGHT AT', 'EEYLOPS OWL EMPORIUM']]},
+  buckbeak: {titles: 'HIPPOGRIFF', retiredWord: 'KNOWN FOR', retired: [['BOW', 'BOW FIRST'], ['FLY', 'FLIGHT']], moments: [[1993, 'FIRST LESSON', '海格的第一堂课'], [1994, 'ESCAPE', '带小天狼星逃走'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['ALIAS', 'WITHERWINGS'], ['OWNER', 'HAGRID'], ['RULE', 'BOW FIRST']]},
+  'hogwarts-castle': {titles: 'FOUNDED BY THE FOUR', retiredWord: 'HOUSES', retired: [['G', 'GRYFFINDOR'], ['H', 'HUFFLEPUFF'], ['R', 'RAVENCLAW'], ['S', 'SLYTHERIN']], moments: [[1991, 'FIRST YEARS ARRIVE', '一年级新生乘船过黑湖'], [1998, 'BATTLE OF HOGWARTS', '霍格沃茨之战']], facts: [['LOCATION', 'SCOTLAND'], ['HEADMASTER', 'DUMBLEDORE'], ['HOUSES', '4']]},
+};
+for (const team of wizardingWorld) {
+  const details = wizardingDetails[team.id];
+  if (!details) continue;
+  const {titles, ...rest} = details;
+  Object.assign(team, rest, {titles: {label: titles}});
+}
 
 // Each selectable look keeps its character's dossier, with a separate image and ID.
 const characterLooks = [
