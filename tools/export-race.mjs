@@ -14,7 +14,7 @@ for (const change of ['logos', 'encode', 'stable']) {
     document: {createElement: () => ({})},
     fontsForSaving: () => new Promise(resolve => { ready = resolve; }), logoReady: async () => null,
     nextPaint: async () => {}, windowShape: () => [1, 1], paint: () => paints++,
-    layout() {}, exportEdge: 1, exportPixels: 1, logos: {}, logoFor() {},
+    layout() {}, exportLayout() {}, exportEdge: 1, exportPixels: 1, logos: {}, logoFor() {},
     encode: () => new Promise(resolve => { encoding = resolve; }),
     sharePending: false, holdToSave: () => false, clearResult() {},
     URL, File, Blob, $: () => ({}),

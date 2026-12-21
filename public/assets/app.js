@@ -1,5 +1,5 @@
-import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h27efa048de7cf187ad9bcdf1';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=he7af0b93fe851cc64e0197f8';
+import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=hffd3e14172785c566779c549';
 import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
 import {photoDate, photoTurn, photoDimensions, readStart} from './photo-date.js?v=h8fb773141ca91743048adaa2';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
@@ -45,6 +45,11 @@ const maxImportPixels = 50000000;
 // stays under that, and its long edge under 4096.
 const exportEdge = 4096;
 const exportPixels = 16000000;
+// A small photo (a WeChat or screenshot copy) is not blown up to 4096: the photo
+// window gets at most 1.5 output pixels per photo pixel, and the picture keeps a
+// long edge of at least 2400 so the frame text stays sharp.
+const exportFloor = 2400;
+const exportStretch = 1.5;
 const previewEdge = 1400;
 const thumbEdge = 400;
 
@@ -324,6 +329,15 @@ function logoReady(team) {
 
 // ---------- Drawing ----------
 
+function exportLayout(style, w, h, source) {
+  const full = layout(style, w, h, exportEdge, exportPixels);
+  const cut = crop(source, full.area);
+  const over = full.area.w / (cut.sw * exportStretch);
+  const long = Math.max(full.W, full.H);
+  if (!(over > 1) || long <= exportFloor) return full;
+  return layout(style, w, h, Math.max(exportFloor, long / over), exportPixels);
+}
+
 function windowShape(source, ratio = state.ratio) {
   if (ratio === 'original') return [source.width, source.height];
   const [a, b] = ratio.split(':').map(Number);
@@ -467,7 +481,8 @@ function theme() {
   // The brightest team colour that still stands out on the dark page.
   const hl = [c2, c3, c1].find(colour => luminance(colour) > .2) || '#ffffff';
   style.setProperty('--hl', hl);
-  style.setProperty('--hl-ink', luminance(hl) > .45 ? '#111111' : '#ffffff');
+  // Dark ink once black reads better than white (WCAG: luminance above about .18).
+  style.setProperty('--hl-ink', luminance(hl) > .179 ? '#111111' : '#ffffff');
   const glow = luminance(c1) < .02 ? c2 : c1;
   const n = parseInt(glow.slice(1), 16);
   style.setProperty('--glow', `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, .42)`);
@@ -776,7 +791,23 @@ $('slogans').addEventListener('click', event => {
 });
 
 // Something on the frame changed: redraw, remember, and note that it needs saving.
+// A #card= link opens one card. Once the choices move away from that card, the
+// link is taken out of the address, so a reload (or WeChat reopening the page)
+// keeps what was chosen since instead of going back to the linked card.
+function dropStaleCardLink() {
+  const link = /^#card=(\d{1,10})(?:&team=([\w-]+))?(?:&v=([12]))?$/.exec(location.hash || '');
+  if (!link) return;
+  if (state.style === 'card' && Number(link[1]) === state.seed && Number(link[3] || 1) === state.cardRules &&
+    (!link[2] || link[2] === state.team.id)) return;
+  try {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  } catch (error) {
+    // Some in-app browsers refuse replaceState; the link then simply stays.
+  }
+}
+
 function changed(thumbs = true) {
+  dropStaleCardLink();
   markEdited();
   storeChoices();
   requestRender(thumbs);
@@ -1066,7 +1097,7 @@ async function importPhoto(file) {
     if (error && error.name === 'TooManyPixels') {
       showProblem('这张图太大，换一张试试。', '这张图片的像素太多，手机打不开。可以先把它缩小，或者截个屏，再选截屏。');
     } else if (heic) {
-      showProblem('这张打不开，换一张试试。', '这是苹果手机的 HEIC 格式，这个浏览器打不开。可以在相册里另存一份，或者截个屏再选。用 iPhone 的 Safari 打开本页，也能直接选。');
+      showProblem('这张打不开，换一张试试。', '这是 HEIC 格式（苹果和不少安卓手机的高效照片格式），这个浏览器打不开。可以在相册里另存一份，或者截个屏再选。用 iPhone 的 Safari 打开本页，也能直接选。');
     } else if (file.type && !/^image\//.test(file.type)) {
       showProblem('这不是照片，换一张试试。', '这里只能选照片，请从相册里选一张。');
     } else {
@@ -1082,7 +1113,10 @@ async function importPhoto(file) {
 
 // Android phones, and WeChat or QQ there, open the photo album only for a plain
 // "image/*"; adding .heic to the list makes many of them open a file manager instead.
-if (isAndroid || (longPressSave && !isApple)) fileInput.accept = 'image/*';
+// On iPhone a plain "image/*" also makes the photo picker hand over a JPEG copy of
+// HEIC photos, which every iOS version can open; naming .heic would pass the HEIC
+// itself, which iOS 16 and older cannot decode. So every phone gets "image/*".
+if (isAndroid || isApple || longPressSave) fileInput.accept = 'image/*';
 
 function pickPhoto() {
   if (reading || exporting) return;
@@ -1385,7 +1419,7 @@ async function exportPhoto() {
     await nextPaint();
     if (exportOutdated()) return;
     const [w, h] = windowShape(source, ratio);
-    paint(canvas, source, team, style, copy, layout(style, w, h, exportEdge, exportPixels), {
+    paint(canvas, source, team, style, copy, exportLayout(style, w, h, source), {
       x, y, mark, logo: logos[team.id] ? logo : logoFor(team),
     });
     const blob = await encode(canvas);

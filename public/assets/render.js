@@ -3,7 +3,7 @@
 // retired numbers, big moments) and its official logo (see logos in teams.js),
 // plus the words typed in. Chinese teams and schools are printed in Chinese.
 import {drawMotif, kit, trim, luminanceOf} from './art.js?v=hea8674daa0f4739ce5776e18';
-import {groups, isZh} from './teams.js?v=h27efa048de7cf187ad9bcdf1';
+import {groups, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
 import {seeded, foilCanvas, holo, sparkles, shards, mix} from './foil.js?v=hc83706a8c84435471aecafe5';
 
 const TAU = Math.PI * 2;
@@ -3834,12 +3834,14 @@ const fronts = {
       relic(ctx, team, info, area.x + area.w - pw - u * .4, area.y + area.h - ph - u * 1.6, pw, ph, u, text, words);
     }
     autograph(ctx, info, text, words, area.x + u * .9, area.y + area.h - u * 1.2, area.w * (info.mem ? .5 : .7), u);
-    serialStamp(ctx, info, area.x + u * .3, area.y + area.w * .5 + u * 1, u, words);
+    // The serial and the rookie tab sit low in the window, clear of a face.
+    serialStamp(ctx, info, area.x + u * .3, area.y + area.h - u * 4.6, u, words);
     const crest = u * 4.2;
     crestMark(ctx, team, text.logo, mid, area.y - u * .1, crest, u, 0);
     setTag(ctx, F.x + u * .8, F.y + u * .8, u * .8, info.set, text.date || text.season, true);
     brandBug(ctx, F.x + F.w - u * 2.3, F.y + u * 1.5, u * 1.3, seasonYear(text), 'gold', '#f6e7b8');
-    rookieMark(ctx, info.rookie, area.x + area.w - u * 2, area.y + area.w * .5 + u * 1.8, u * 2.4, team, words);
+    const relicTop = info.mem ? (info.mem.id === 'tag' ? u * 4.6 : u * 3) + u * 1.6 : 0;
+    rookieMark(ctx, info.rookie, area.x + area.w - u * 2, area.y + area.h - Math.max(u * 4.4, relicTop + u * 1.6), u * 2.4, team, words);
   },
 
   // Premium: a thick dark board with gold stamping, a small photo window and a big
@@ -4835,17 +4837,20 @@ function backFoot(ctx, team, text, B, info, r, u, words, light = false) {
   ctx.fillText(fine, x0, fy + u * 1.75);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'right';
-  if (info.design === 'tcg' || info.back === 'certificate') {
-    fit(ctx, info.catalogNo, wIn * .28, 800, u * .55, SANS, u * .04);
-    ctx.fillText(info.catalogNo, x0 + wIn, fy + u * .68);
+  // With the catalogue number on top, the serial under it is a size smaller and a
+  // little lower, so the two never touch.
+  const catalogue = info.design === 'tcg' || info.back === 'certificate';
+  if (catalogue) {
+    fit(ctx, info.catalogNo, wIn * .28, 800, u * .5, SANS, u * .04);
+    ctx.fillText(info.catalogNo, x0 + wIn, fy + u * .62);
   }
   const serial = info.serial || 'RC';
   const g = ctx.createLinearGradient(0, fy, 0, fy + footH);
   g.addColorStop(0, light ? '#b8891f' : '#fff1b8');
   g.addColorStop(1, light ? '#6e5010' : '#c99b2c');
   ctx.fillStyle = info.serial ? g : ink;
-  fit(ctx, serial, wIn * .3, 400, u * 1.25, DISPLAY, u * .04);
-  ctx.fillText(serial, x0 + wIn, fy + u * 1.75);
+  fit(ctx, serial, wIn * .3, 400, catalogue ? u * 1.05 : u * 1.25, DISPLAY, u * .04);
+  ctx.fillText(serial, x0 + wIn, fy + (catalogue ? u * 1.95 : u * 1.75));
   ctx.textAlign = 'left';
   return fy;
 }
