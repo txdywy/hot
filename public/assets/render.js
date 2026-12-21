@@ -3,7 +3,7 @@
 // retired numbers, big moments) and its official logo (see logos in teams.js),
 // plus the words typed in. Chinese teams and schools are printed in Chinese.
 import {drawMotif, kit, trim, luminanceOf} from './art.js?v=hea8674daa0f4739ce5776e18';
-import {groups, isZh} from './teams.js?v=hb38b80b0ccf8ae5ae5abbf9a';
+import {groups, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
 import {seeded, foilCanvas, holo, sparkles, shards, mix} from './foil.js?v=hc83706a8c84435471aecafe5';
 
 const TAU = Math.PI * 2;

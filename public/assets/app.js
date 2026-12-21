@@ -1,5 +1,5 @@
-import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=hb38b80b0ccf8ae5ae5abbf9a';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=h8b0cfc204a7b3d7a78b19923';
+import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=hffd3e14172785c566779c549';
 import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
 import {photoDate, photoTurn, photoDimensions, readStart} from './photo-date.js?v=h8fb773141ca91743048adaa2';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
