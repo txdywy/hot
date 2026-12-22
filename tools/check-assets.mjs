@@ -82,4 +82,5 @@ await import('./offline.mjs');
 await import('./card-rules.mjs');
 await import('./photo-date.mjs');
 await import('./photo-size.mjs');
+await import('./search.mjs');
 await import('./export-race.mjs');

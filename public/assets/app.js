@@ -1,5 +1,6 @@
 import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h964fcc729912bcf6f915800f';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=h8139bfb333e6992fdc19b4e6';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=hc391894e1339662d0dc3d817';
+import {findTeams} from './search.js?v=hf09e5a671813b6e0af588c6a';
 import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
 import {photoDate, photoTurn, photoDimensions, readStart} from './photo-date.js?v=h8fb773141ca91743048adaa2';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
@@ -77,6 +78,7 @@ const state = {
   ratio: 'original',
   x: .5,
   y: .5,
+  zoom: 1,
   name: '',
   number: '',
   slogan: '',
@@ -334,9 +336,9 @@ function logoReady(team) {
 
 // ---------- Drawing ----------
 
-function exportLayout(style, w, h, source) {
+function exportLayout(style, w, h, source, zoom = 1) {
   const full = layout(style, w, h, exportEdge, exportPixels);
-  const cut = crop(source, full.area);
+  const cut = crop(source, full.area, .5, .5, zoom);
   const over = full.area.w / (cut.sw * exportStretch);
   const long = Math.max(full.W, full.H);
   if (!(over > 1) || long <= exportFloor) return full;
@@ -350,7 +352,7 @@ function windowShape(source, ratio = state.ratio) {
 }
 
 function look() {
-  return {x: state.x, y: state.y, logo: logoFor(state.team), mark: state.mark, sample: !own};
+  return {x: state.x, y: state.y, zoom: state.zoom, logo: logoFor(state.team), mark: state.mark, sample: !own};
 }
 
 let frame = 0;
@@ -535,15 +537,29 @@ function drawGroups() {
 // Whether a group is one of the anime, card and game series.
 const playGroup = id => groups.some(item => item[0] === id && item[3] === 'play');
 
+// The group's name in Chinese where it has one (篮球, 海贼王), for search results.
+function groupName(id) {
+  const [, label, note] = groups.find(item => item[0] === id);
+  return /[一-鿿]/.test(note) ? note : label;
+}
+
+const searching = () => Boolean(state.search && state.search.trim());
+
 function drawTeams() {
   const box = $('teams');
-  box.classList.toggle('dragonball-roster', state.group === 'dragonball');
-  box.classList.toggle('variant-roster', state.group === 'onepiece' || state.group === 'hogwarts');
-  box.setAttribute('aria-label', playGroup(state.group) ? '角色' : '主队');
+  const found = searching() ? findTeams(state.search) : null;
+  box.classList.toggle('dragonball-roster', !found && state.group === 'dragonball');
+  box.classList.toggle('variant-roster', Boolean(found) || state.group === 'onepiece' || state.group === 'hogwarts');
+  box.setAttribute('aria-label', found ? '搜索结果' : playGroup(state.group) ? '角色' : '主队');
+  $('search-note').hidden = !found;
+  if (found) {
+    $('search-note').textContent = found.length ? `找到 ${found.length} 个`
+      : `没找到「${state.search.trim()}」。试试队名、城市、外号或角色名。`;
+  }
   const cards = document.createDocumentFragment();
-  for (const team of teams.filter(item => item.group === state.group)) {
+  for (const team of found || teams.filter(item => item.group === state.group)) {
     const label = isZh(team) ? team.nick : team.cn;
-    const cardLabel = team.variant ? label + " · " + team.variant : label;
+    const cardLabel = team.variant ? label + " · " + team.variant : found ? `${label} · ${groupName(team.group)}` : label;
     const logo = logos[team.id] ? `<img src="${escape(thumbUrl(team.id))}" alt="" loading="lazy" decoding="async">` : '';
     const description = team.variant || team.name === team.cn ? cardLabel : team.cn;
     const card = makeButton('team', `<span class="swatch"><canvas aria-hidden="true"></canvas>${logo}</span><b>${escape(team.short)}</b><small>${escape(cardLabel)}</small>`,
@@ -598,7 +614,9 @@ function paintSwatches() {
   }
 }
 
-// The team's file: founding year, home, titles, legends, chant and big moments.
+// The team's file: founding year, home, titles and chant; the legends and big moments
+// fold away on phones, so the styles are one short scroll below the teams.
+let dossierOpen = null;
 function drawDossier() {
   const team = state.team;
   // A character is printed as itself, not as a crest.
@@ -614,12 +632,16 @@ function drawDossier() {
     .concat((team.facts || []).map(([label, value]) => `${label} · ${value}`))
     .filter(Boolean).map(line => `<p class="d-line">${escape(line)}</p>`).join('');
   const said = wordsFor(team);
+  const more = (moments ? `<ol class="d-moments">${moments}</ol>` : '')
+    + `<p class="d-line">${escape(retiredLine(team))}</p>${extra}`
+    + (team.story ? `<p class="d-story">${escape(team.story)}</p>` : '');
   box.innerHTML = `<header><span class="d-badge${logos[team.id] ? ' has-logo' : ''}"><canvas aria-hidden="true"></canvas>${logos[team.id] ? `<img src="${escape(thumbUrl(team.id))}" alt="">` : ''}</span><div><b>${escape(team.name)}</b><small>${escape(zh ? team.city : team.cn)} · ${escape(team.nick)}</small></div></header>`
     + `<dl class="d-facts">${fact(said.est, String(team.est))}${fact(said.home, home)}${fact(zh ? '荣誉' : said.titles, titleLine(team))}</dl>`
     + (team.chant ? `<p class="d-chant">${escape(team.chant)}</p>` : '')
-    + (moments ? `<ol class="d-moments">${moments}</ol>` : '')
-    + `<p class="d-line">${escape(retiredLine(team))}</p>${extra}`
-    + (team.story ? `<p class="d-story">${escape(team.story)}</p>` : '');
+    + `<details class="d-more"${dossierOpen === null ? (wide.matches ? ' open' : '') : dossierOpen ? ' open' : ''}><summary>${playGroup(team.group) ? '看角色故事' : /^(campus|cnu|hs)$/.test(team.group) ? '看校史' : '看队史和传奇'}</summary>${more}</details>`;
+  const details = box.querySelector('.d-more');
+  // Once opened or folded by hand it stays that way for the next team too.
+  details.querySelector('summary').addEventListener('click', () => { dossierOpen = !details.open; });
   fallBackToFull(box.querySelector('.d-badge img'), team.id);
   box.style.setProperty('--d1', team.c1);
   box.style.setProperty('--d2', team.c2);
@@ -688,8 +710,9 @@ function pickTeam(team) {
 
 $('groups').addEventListener('click', event => {
   const chip = event.target.closest('[data-group]');
-  if (!chip || chip.dataset.group === state.group) return;
+  if (!chip || (chip.dataset.group === state.group && !searching())) return;
   state.group = chip.dataset.group;
+  setSearch('');
   for (const row of $('groups').children) syncPressed(row, 'group', state.group);
   drawTeams();
   // Show the group's first team straight away.
@@ -699,7 +722,118 @@ $('groups').addEventListener('click', event => {
 
 $('teams').addEventListener('click', event => {
   const card = event.target.closest('[data-team]');
-  if (card) pickTeam(byId.get(card.dataset.team));
+  if (!card) return;
+  const team = byId.get(card.dataset.team);
+  // The results stay up, so several versions of one character can be tried; the
+  // group row already moves to where this one lives.
+  if (searching()) showGroup(team.group);
+  // iPhones leave the field focused when a button is tapped: the keyboard would stay
+  // up, the preview small and the save bar hidden.
+  searchInput.blur();
+  pickTeam(team);
+});
+
+function showGroup(id) {
+  if (state.group === id) return;
+  state.group = id;
+  for (const row of $('groups').children) {
+    syncPressed(row, 'group', id);
+    const chip = row.querySelector('[aria-pressed="true"]');
+    if (chip) row.scrollLeft = Math.max(0, chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2);
+  }
+}
+
+// ---------- Search ----------
+
+const searchInput = $('search');
+let searchTimer = 0;
+function setSearch(text) {
+  clearTimeout(searchTimer);
+  state.search = text;
+  if (searchInput.value !== text) searchInput.value = text;
+  $('search-clear').hidden = !text;
+  $('recent').hidden = Boolean(text) || !recent.length;
+}
+function search() {
+  setSearch(searchInput.value);
+  drawTeams();
+}
+searchInput.addEventListener('input', event => {
+  $('search-clear').hidden = !searchInput.value;
+  clearTimeout(searchTimer);
+  // Half-typed pinyin is not a search yet; the finished word sends its own event.
+  if (event.isComposing) return;
+  searchTimer = setTimeout(search, 120);
+});
+searchInput.addEventListener('compositionend', search);
+searchInput.addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    search();
+    searchInput.blur();
+  } else if (event.key === 'Escape' && searchInput.value) {
+    event.preventDefault();
+    setSearch('');
+    drawTeams();
+  }
+});
+$('search-clear').addEventListener('click', event => {
+  setSearch('');
+  drawTeams();
+  // The button is gone now. From a keyboard the field takes over; a tap means back to
+  // the teams, and a field left focused would keep the save bar away on phones.
+  if (event.detail === 0) searchInput.focus();
+  else searchInput.blur();
+});
+
+// The teams of the last photos made, one tap away.
+const recentKey = 'hot-recent-v1';
+let recent = [];
+try {
+  const kept = JSON.parse(localStorage.getItem(recentKey) || '[]');
+  if (Array.isArray(kept)) recent = kept.filter(id => byId.has(id)).slice(0, 6);
+} catch (error) {
+  // Private browsing: the row simply stays away.
+}
+function drawRecent() {
+  const box = $('recent');
+  box.textContent = '';
+  if (recent.length) {
+    const head = document.createElement('span');
+    head.className = 'group-head';
+    head.textContent = '最近做过';
+    head.setAttribute('aria-hidden', 'true');
+    box.append(head);
+  }
+  for (const id of recent) {
+    const team = byId.get(id);
+    const picture = logos[id] ? `<img src="${escape(thumbUrl(id))}" alt="" decoding="async">` : '';
+    const chip = makeButton('chip', `${picture}${escape(team.variant ? `${team.cn} · ${team.variant}` : team.cn)}`);
+    chip.dataset.recent = id;
+    fallBackToFull(chip.querySelector('img'), id);
+    box.append(chip);
+  }
+  box.hidden = !recent.length || searching();
+}
+function rememberTeam(team) {
+  recent = [team.id].concat(recent.filter(id => id !== team.id)).slice(0, 6);
+  try {
+    localStorage.setItem(recentKey, JSON.stringify(recent));
+  } catch (error) {
+    // Nothing to do: the row is simply not kept.
+  }
+  drawRecent();
+}
+$('recent').addEventListener('click', event => {
+  const chip = event.target.closest('[data-recent]');
+  if (!chip) return;
+  const team = byId.get(chip.dataset.recent);
+  if (state.group !== team.group) {
+    showGroup(team.group);
+    drawTeams();
+  }
+  pickTeam(team);
 });
 
 $('styles').addEventListener('click', event => {
@@ -745,7 +879,8 @@ window.addEventListener('hashchange', () => {
   const linkedTeam = state.team;
   if (team === linkedTeam && seed === state.seed && style === state.style && cardRules === state.cardRules) return;
   state.team = team;
-  if (group !== state.group) {
+  if (group !== state.group || searching()) {
+    setSearch('');
     for (const row of $('groups').children) syncPressed(row, 'group', state.group);
     drawTeams();
   }
@@ -1091,6 +1226,9 @@ async function importPhoto(file) {
     madeNotSaved = false;
     state.x = .5;
     state.y = .5;
+    state.zoom = 1;
+    showZoom();
+    $('zoom-row').hidden = false;
     showProblem('');
     updateDateNote();
     $('view-open').hidden = false;
@@ -1181,52 +1319,134 @@ document.addEventListener('paste', event => {
 // ---------- Moving the photo inside a cropped window ----------
 
 let drag = null;
-let dragAxis = '';
-let cropAxis = '';
+// Which ways the photo can move: 'x', 'y', 'xy' or ''.
+let moves = '';
+let shownMoves = null;
 const cropControls = $('crop-controls');
 
 function updateDrag() {
-  let axis = '';
-  if (own && (state.ratio !== 'original' || state.style === 'card') && lastLayout && previewSource) {
-    const want = lastLayout.area.w / lastLayout.area.h;
-    const have = previewSource.width / previewSource.height;
-    if (Math.abs(Math.log(have / want)) > .01) axis = have > want ? 'x' : 'y';
+  let ways = '';
+  if (own && lastLayout && previewSource) {
+    const cut = crop(previewSource, lastLayout.area, state.x, state.y, state.zoom);
+    if (cut.sw < previewSource.width * .99) ways += 'x';
+    if (cut.sh < previewSource.height * .99) ways += 'y';
   }
-  dragAxis = window.PointerEvent ? axis : '';
-  stage.classList.toggle('can-drag', Boolean(dragAxis));
-  stage.classList.toggle('drag-x', dragAxis === 'x');
-  stage.classList.toggle('drag-y', dragAxis === 'y');
-  if (cropAxis === axis) return;
-  cropAxis = axis;
-  cropControls.hidden = !axis;
-  if (axis) {
-    const [before, after] = axis === 'x' ? [['←', '左'], ['→', '右']] : [['↑', '上'], ['↓', '下']];
-    [before, after].forEach(([symbol, direction], i) => {
-      const button = cropControls.children[i];
-      button.textContent = symbol;
-      button.setAttribute('aria-label', `向${direction}移动照片`);
-    });
-  }
+  moves = ways;
+  const drags = window.PointerEvent ? ways : '';
+  stage.classList.toggle('can-drag', Boolean(drags));
+  stage.classList.toggle('drag-x', drags === 'x');
+  stage.classList.toggle('drag-y', drags === 'y');
+  if (shownMoves === ways) return;
+  shownMoves = ways;
+  cropControls.hidden = !ways;
+  for (const button of cropControls.children) button.hidden = ways.indexOf(button.dataset.move) < 0;
 }
 
 cropControls.addEventListener('click', event => {
-  const button = event.target.closest('[data-shift]');
-  if (!button || !cropAxis) return;
-  const value = Math.max(0, Math.min(1, state[cropAxis] - Number(button.dataset.shift) * .1));
-  if (value === state[cropAxis]) return;
-  state[cropAxis] = value;
+  const button = event.target.closest('[data-move]');
+  if (!button) return;
+  const axis = button.dataset.move;
+  const value = Math.max(0, Math.min(1, state[axis] + Number(button.dataset.by) * .1));
+  if (value === state[axis]) return;
+  state[axis] = value;
   changed();
 });
 
+// ---------- Making the photo larger ----------
+
+const zoomInput = $('zoom');
+const maxZoom = 3;
+function showZoom() {
+  const value = `${state.zoom.toFixed(1)}×`;
+  zoomInput.value = String(state.zoom);
+  zoomInput.setAttribute('aria-valuetext', value);
+  $('zoom-value').textContent = value;
+}
+
+// Zooms about one point of the photo window (fx, fy from 0 to 1), which stays put.
+function setZoom(next, fx = .5, fy = .5) {
+  if (!own || !lastLayout) return false;
+  const zoom = Math.max(1, Math.min(maxZoom, Math.round(next * 100) / 100));
+  if (zoom === state.zoom) return false;
+  const old = crop(previewSource, lastLayout.area, state.x, state.y, state.zoom);
+  const now = crop(previewSource, lastLayout.area, 0, 0, zoom);
+  const place = (start, span, f, size, whole, was) => {
+    const spare = whole - size;
+    return spare < .5 ? was : Math.max(0, Math.min(1, (start + span * f - size * f) / spare));
+  };
+  state.x = place(old.sx, old.sw, fx, now.sw, previewSource.width, state.x);
+  state.y = place(old.sy, old.sh, fy, now.sh, previewSource.height, state.y);
+  state.zoom = zoom;
+  showZoom();
+  markEdited();
+  requestRender();
+  return true;
+}
+zoomInput.addEventListener('input', () => setZoom(Number(zoomInput.value)));
+zoomInput.addEventListener('change', () => changed());
+
+// Where a point on the screen falls inside the photo window, from 0 to 1.
+function inWindow(clientX, clientY) {
+  const box = preview.getBoundingClientRect();
+  const scale = preview.width / box.width;
+  const {x, y, w, h} = lastLayout.area;
+  const part = value => Math.max(0, Math.min(1, value));
+  return [part(((clientX - box.left) * scale - x) / w), part(((clientY - box.top) * scale - y) / h)];
+}
+
+// Two fingers on the preview. Touch events, because only they can keep the browser
+// from zooming the whole page while one finger still scrolls it.
+let pinch = null;
+function spread(touches) {
+  const [a, b] = [touches[0], touches[1]];
+  return {
+    size: Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    x: (a.clientX + b.clientX) / 2,
+    y: (a.clientY + b.clientY) / 2,
+  };
+}
+stage.addEventListener('touchstart', event => {
+  if (!own || !lastLayout || event.touches.length !== 2) return;
+  event.preventDefault();
+  drag = null;
+  stage.classList.remove('dragging');
+  const start = spread(event.touches);
+  pinch = {size: start.size, zoom: state.zoom, at: inWindow(start.x, start.y), moved: false};
+}, {passive: false});
+stage.addEventListener('touchmove', event => {
+  if (!pinch || event.touches.length !== 2) return;
+  event.preventDefault();
+  if (setZoom(pinch.zoom * spread(event.touches).size / pinch.size, pinch.at[0], pinch.at[1])) pinch.moved = true;
+}, {passive: false});
+function endPinch() {
+  if (!pinch) return;
+  const {moved} = pinch;
+  pinch = null;
+  if (moved) changed();
+}
+stage.addEventListener('touchend', endPinch);
+stage.addEventListener('touchcancel', endPinch);
+// A trackpad pinch arrives as a wheel turn with Ctrl held.
+let wheelTimer = 0;
+stage.addEventListener('wheel', event => {
+  if (!own || !event.ctrlKey || !lastLayout) return;
+  event.preventDefault();
+  const [fx, fy] = inWindow(event.clientX, event.clientY);
+  if (!setZoom(state.zoom * Math.exp(-event.deltaY * .01), fx, fy)) return;
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(() => changed(), 250);
+}, {passive: false});
+
 preview.addEventListener('pointerdown', event => {
-  if (!dragAxis || event.button > 0 || drag) return;
+  if (!moves || event.button > 0 || drag || pinch) return;
   const area = lastLayout.area;
-  const cut = crop(previewSource, area, state.x, state.y);
+  const cut = crop(previewSource, area, state.x, state.y, state.zoom);
   // Screen pixels per photo pixel, then how far the hidden part reaches on screen.
   const perPixel = preview.getBoundingClientRect().width / preview.width * area.w / cut.sw;
-  const spare = dragAxis === 'x' ? (previewSource.width - cut.sw) * perPixel : (previewSource.height - cut.sh) * perPixel;
-  if (spare < 1) return;
-  drag = {id: event.pointerId, x: event.clientX, y: event.clientY, start: dragAxis === 'x' ? state.x : state.y, spare, axis: dragAxis};
+  drag = {
+    id: event.pointerId, left: event.clientX, top: event.clientY, x: state.x, y: state.y,
+    spareX: (previewSource.width - cut.sw) * perPixel, spareY: (previewSource.height - cut.sh) * perPixel,
+  };
   if (preview.setPointerCapture) {
     try {
       preview.setPointerCapture(event.pointerId);
@@ -1239,16 +1459,18 @@ preview.addEventListener('pointerdown', event => {
 });
 preview.addEventListener('pointermove', event => {
   if (!drag || event.pointerId !== drag.id) return;
-  const moved = drag.axis === 'x' ? event.clientX - drag.x : event.clientY - drag.y;
-  const value = Math.max(0, Math.min(1, drag.start - moved / drag.spare));
-  if (state[drag.axis] === value) return;
-  state[drag.axis] = value;
+  const at = (start, moved, spare) => spare < 1 ? start : Math.max(0, Math.min(1, start - moved / spare));
+  const x = at(drag.x, event.clientX - drag.left, drag.spareX);
+  const y = at(drag.y, event.clientY - drag.top, drag.spareY);
+  if (state.x === x && state.y === y) return;
+  state.x = x;
+  state.y = y;
   markEdited();
   requestRender();
 });
 function endDragPhoto(event) {
   if (!drag || event.pointerId !== drag.id) return;
-  const moved = (drag.axis === 'x' ? state.x : state.y) !== drag.start;
+  const moved = state.x !== drag.x || state.y !== drag.y;
   drag = null;
   stage.classList.remove('dragging');
   if (moved) changed();
@@ -1257,7 +1479,7 @@ preview.addEventListener('pointerup', endDragPhoto);
 preview.addEventListener('pointercancel', endDragPhoto);
 // A long press would otherwise open the image menu on phones.
 preview.addEventListener('contextmenu', event => {
-  if (dragAxis) event.preventDefault();
+  if (moves) event.preventDefault();
 });
 
 // ---------- Saving ----------
@@ -1416,7 +1638,7 @@ async function exportPhoto() {
     return true;
   }
   const source = image;
-  const {team, style, ratio, x, y, mark} = state;
+  const {team, style, ratio, x, y, zoom, mark} = state;
   const copy = words();
   const filename = exportName(team, style);
   const canvas = document.createElement('canvas');
@@ -1426,8 +1648,8 @@ async function exportPhoto() {
     await nextPaint();
     if (exportOutdated()) return;
     const [w, h] = windowShape(source, ratio);
-    paint(canvas, source, team, style, copy, exportLayout(style, w, h, source), {
-      x, y, mark, logo: logos[team.id] ? logo : logoFor(team),
+    paint(canvas, source, team, style, copy, exportLayout(style, w, h, source, zoom), {
+      x, y, zoom, mark, logo: logos[team.id] ? logo : logoFor(team),
     });
     const blob = await encode(canvas);
     if (exportOutdated()) return;
@@ -1449,6 +1671,7 @@ async function exportPhoto() {
       }
     }
     if (problem) showProblem('');
+    rememberTeam(team);
     showResult();
     if (savesDirectly()) download.click();
   } catch (error) {
@@ -1741,6 +1964,7 @@ sloganInput.placeholder = state.team.slogan;
 dateInput.checked = state.date;
 markInput.checked = state.mark;
 drawGroups();
+drawRecent();
 drawTeams();
 drawStyles();
 drawRatios();
