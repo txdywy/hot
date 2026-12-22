@@ -52,6 +52,9 @@ jobs:
         run: node tools/edges.mjs
         env:
           SHOT_DIR: screenshots/edges
+      - name: Words on the finished pictures never run into each other
+        if: always() && steps.install.outcome == 'success'
+        run: node tools/prints.mjs
       - name: Keep the screenshots for review
         if: always()
         uses: actions/upload-artifact@v7

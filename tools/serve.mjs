@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 export const site = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png',
-  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8'};
+  '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8'};
 
 export async function serve(intercept = () => false) {
   const server = createServer(async (request, response) => {
