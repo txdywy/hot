@@ -18,7 +18,7 @@ for (const change of ['logos', 'encode', 'stable']) {
     encode: () => new Promise(resolve => { encoding = resolve; }),
     sharePending: false, holdToSave: () => false, clearResult() {},
     URL, File, Blob, $: () => ({}),
-    download: {click: () => downloads++}, problem: null, showResult() {},
+    download: {click: () => downloads++}, problem: null, showResult() {}, rememberTeam() {},
     showProblem: () => problems++, savesDirectly: () => true,
   });
   runInContext(exportCode, ctx);

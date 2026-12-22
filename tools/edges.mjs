@@ -100,6 +100,92 @@ async function problemShown(page) {
   await context.close();
 }
 
+// Zooming: the slider and two fingers enlarge the photo, it then moves both ways,
+// the saved picture is cut the same, and a new photo starts whole again.
+{
+  const label = 'zoom';
+  const {context, page} = await open(browser, server.url, phones.iphone, r.problems, label);
+  r.check(!(await page.isVisible('#zoom-row')), `${label}: the slider shows before there is a photo`);
+  await choosePhoto(page, await photo(page, 1200, 1600));
+  const whole = await previewPixels(page);
+  await page.locator('#zoom').fill('2');
+  await page.evaluate(frame);
+  r.check(await previewPixels(page) !== whole, `${label}: the slider did not enlarge the photo`);
+  r.check((await page.textContent('#zoom-value')) === '2.0×', `${label}: slider says ${await page.textContent('#zoom-value')}`);
+  r.check(await page.locator('#crop-controls button:visible').count() === 4, `${label}: a larger photo should move all four ways`);
+  const centred = await previewPixels(page);
+  const box = await page.locator('#preview').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 60, {steps: 4});
+  await page.mouse.up();
+  await page.evaluate(frame);
+  r.check(await previewPixels(page) !== centred, `${label}: a larger photo did not move down`);
+  if (engine === 'chromium') {
+    const pinched = await page.evaluate(() => {
+      const stage = document.querySelector('#preview');
+      const box = stage.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const fingers = gap => [-1, 1].map((side, identifier) => new Touch({identifier, target: stage, clientX: x + side * gap, clientY: y}));
+      const send = (type, gap) => {
+        const event = new TouchEvent(type, {touches: gap ? fingers(gap) : [], changedTouches: fingers(gap || 40), bubbles: true, cancelable: true});
+        stage.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const held = [send('touchstart', 60), send('touchmove', 30)];
+      send('touchend', 0);
+      return {held, value: document.querySelector('#zoom').value};
+    });
+    r.check(pinched.held.every(Boolean), `${label}: two fingers would zoom the whole page`);
+    r.check(Math.abs(Number(pinched.value) - 1) < .02, `${label}: closing two fingers left the photo at ${pinched.value}`);
+    await page.locator('#zoom').fill('2');
+  }
+  await shot(page, 'edges-2-zoom');
+  await page.click('#bar-main');
+  await until(page, () => document.querySelector('#result').open, null, 15000, 'the result window');
+  await page.goBack();
+  await until(page, () => !document.querySelector('#result').open, null, 3000).catch(() => {});
+  await choosePhoto(page, await photo(page, 1200, 1600));
+  r.check(await page.inputValue('#zoom') === '1', `${label}: a new photo keeps the last one's zoom`);
+  await context.close();
+}
+
+// Search: any name finds the team, the results change the preview, a group or ✕ goes
+// back, and the team of a finished photo is one tap away afterwards.
+{
+  const label = 'search';
+  const {context, page} = await open(browser, server.url, phones.android, r.problems, label);
+  await page.fill('#search', '国米');
+  await until(page, () => document.querySelectorAll('#teams [data-team]').length === 1, null, 3000, 'one result').catch(() => {});
+  r.check(await page.locator('#teams [data-team="inter"]').count() === 1, `${label}: 国米 did not find Inter`);
+  await page.click('#teams [data-team="inter"]');
+  r.check(await page.getAttribute('[data-group="football"]', 'aria-pressed') === 'true', `${label}: the group did not follow the result`);
+  r.check(/Internazionale/.test(await page.textContent('#dossier')), `${label}: picking a result did not change the team`);
+  await shot(page, 'edges-2-search');
+  await page.fill('#search', '没有这个队');
+  await until(page, () => /没找到/.test(document.querySelector('#search-note').textContent), null, 3000, 'the empty note').catch(() => {});
+  r.check(/没找到「没有这个队」/.test(await page.textContent('#search-note')), `${label}: nothing says the search is empty`);
+  await page.click('#search-clear');
+  r.check(await page.locator('#teams [data-team]').count() > 5 && !(await page.isVisible('#search-note')), `${label}: ✕ did not bring the group back`);
+  r.check(!(await page.isVisible('#recent')), `${label}: recent teams show before any photo is made`);
+  await choosePhoto(page, await photo(page));
+  await page.click('#bar-main');
+  await until(page, () => document.querySelector('#result').open, null, 15000, 'the result window');
+  await page.goBack();
+  await until(page, () => !document.querySelector('#result').open, null, 3000).catch(() => {});
+  await page.click('[data-group="hoops"]');
+  await page.click('#recent [data-recent="inter"]');
+  r.check(await page.getAttribute('#teams [data-team="inter"]', 'aria-pressed') === 'true', `${label}: the recent team did not come back`);
+  // The team's story opens by hand on a phone, and stays open for the next team.
+  r.check(!(await page.isVisible('.d-moments')), `${label}: the story is not folded on a phone`);
+  await page.click('.d-more summary');
+  r.check(await page.isVisible('.d-moments'), `${label}: the story did not open`);
+  await page.click('#teams [data-team="milan"]');
+  r.check(await page.isVisible('.d-moments'), `${label}: the story folded again on the next team`);
+  await context.close();
+}
+
 // 3. iPhone: the share sheet never answers the second time (WebKit bug 231995).
 {
   const label = 'stuck share';
@@ -233,7 +319,7 @@ if (engine === 'chromium') {
   await ready(page);
   await page.waitForTimeout(1000);
   const cached = await page.evaluate(async () => (await (await caches.open('hot-offline-v2')).keys()).map(request => request.url.replace(location.origin, '')));
-  for (const name of ['app.js', 'teams.js', 'render.js', 'art.js', 'photo-date.js', 'dialog.js', 'foil.js', 'style.css', 'anton.woff2', 'graduate.woff2']) {
+  for (const name of ['app.js', 'teams.js', 'render.js', 'art.js', 'photo-date.js', 'dialog.js', 'foil.js', 'search.js', 'style.css', 'anton.woff2', 'graduate.woff2']) {
     r.check(cached.some(url => url.includes(name)), `${label}: ${name} is not kept for offline use`);
   }
   await context.setOffline(true);

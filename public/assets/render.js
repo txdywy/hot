@@ -245,7 +245,8 @@ export function layout(style, width, height, edge, pixels = Infinity) {
 
 // The part of the photo that fills the window: the whole photo when the shapes
 // match, otherwise a cut whose position x, y (0 to 1) can be moved by dragging.
-export function crop(source, area, x = .5, y = .5) {
+// zoom (1 or more) takes a smaller cut, so the photo shows larger.
+export function crop(source, area, x = .5, y = .5, zoom = 1) {
   const sw = source.width;
   const sh = source.height;
   const want = area.w / area.h;
@@ -253,6 +254,8 @@ export function crop(source, area, x = .5, y = .5) {
   let h = sh;
   if (sw / sh > want) w = sh * want;
   else h = sw / want;
+  w /= zoom;
+  h /= zoom;
   return {sx: (sw - w) * x, sy: (sh - h) * y, sw: w, sh: h};
 }
 
@@ -5900,7 +5903,7 @@ export function paint(canvas, source, team, style, text, L, look = {}) {
         ctx.fillRect(area.x, area.y, area.w, area.h);
         return;
       }
-      const cut = crop(source, area, look.x, look.y);
+      const cut = crop(source, area, look.x, look.y, look.zoom);
       ctx.drawImage(source, cut.sx, cut.sy, cut.sw, cut.sh, area.x, area.y, area.w, area.h);
     },
   });
