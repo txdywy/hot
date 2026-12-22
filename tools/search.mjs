@@ -14,5 +14,5 @@ assert.equal(findTeams('神奇宝贝').length, teams.filter(team => team.group =
 assert.equal(findTeams('没有这个队').length, 0);
 assert.equal(findTeams('   ').length, 0);
 // Everyone can be found by the Chinese name on the card.
-for (const team of teams) assert.ok(findTeams(team.cn, teams.length).includes(team), `${team.id} is not found by ${team.cn}`);
+for (const team of teams) assert.ok(findTeams(team.cn, teams.length).some(found => found.id === team.id), `${team.id} is not found by ${team.cn}`);
 console.log(`Search finds all ${teams.length} themes by name, and the common nicknames: OK`);
