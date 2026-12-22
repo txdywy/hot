@@ -3,7 +3,7 @@
 // retired numbers, big moments) and its official logo (see logos in teams.js),
 // plus the words typed in. Chinese teams and schools are printed in Chinese.
 import {drawMotif, kit, trim, luminanceOf} from './art.js?v=hea8674daa0f4739ce5776e18';
-import {groups, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
+import {groups, isZh} from './teams.js?v=h964fcc729912bcf6f915800f';
 import {seeded, foilCanvas, holo, sparkles, shards, mix} from './foil.js?v=hc83706a8c84435471aecafe5';
 
 const TAU = Math.PI * 2;
@@ -27,9 +27,36 @@ export const luminance = luminanceOf;
 const readable = colour => luminance(colour) > .45 ? '#111111' : '#ffffff';
 // The team colour that reads best on light paper.
 // A team whose main colour is too pale to print on paper (北京八中's 秋裤蓝) names a deeper shade.
-const onPaper = team => team.paper || (luminance(team.c1) > .6 ? team.c2 : team.c1);
+const onPaper = team => legible(team.paper || (luminance(team.c1) > .6 ? team.c2 : team.c1), PAPER, 2.05);
 // The team colour to use as a solid field: the main one unless it is almost white.
 const solid = team => luminance(team.c1) > .75 ? team.c2 : team.c1;
+
+const contrast = (a, b) => {
+  const x = luminance(a) + .05;
+  const y = luminance(b) + .05;
+  return Math.max(x, y) / Math.min(x, y);
+};
+// A colour as it is when it can be read on the ground behind it, else the same hue
+// taken just far enough towards white or black. For words, never for a team's field.
+function legible(colour, ground, least = 3) {
+  const towards = luminance(ground) > .18 ? '#000000' : '#ffffff';
+  let shade = colour;
+  for (let k = 1; k <= 12 && contrast(shade, ground) < least; k++) shade = mix(colour, towards, k * .08);
+  return shade;
+}
+// The near-black glass and panels on the cards, and their brown card stock.
+const GLASS = '#1b1d24';
+const KRAFT = '#c3ac86';
+// Text with a thin dark line round it, for words laid straight on foil.
+function lined(ctx, text, x, y, width) {
+  const ink = ctx.fillStyle;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = width;
+  ctx.strokeStyle = 'rgba(0,0,0,.78)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, x, y);
+}
 
 // Words printed on the frames, in English or, for Chinese teams and schools, Chinese.
 const WORDS = {
@@ -246,7 +273,7 @@ function kept(logo, key, make) {
   const canvas = box.has(key) ? box.get(key) : make();
   box.delete(key);
   box.set(key, canvas);
-  if (box.size > 6) box.delete(box.keys().next().value);
+  if (box.size > 10) box.delete(box.keys().next().value);
   return canvas;
 }
 
@@ -262,6 +289,68 @@ function flat(logo, colour) {
     x.globalCompositeOperation = 'source-in';
     x.fillStyle = colour;
     x.fillRect(0, 0, w, h);
+    return c;
+  });
+}
+
+// The logo in one colour that keeps its drawing: the print is dense where the logo
+// is lighter (or, for a dark print, where it is darker) and thin elsewhere, so the
+// lettering, the lion or the face inside a solid crest still shows. A one-colour
+// logo stays flat. fade: thinner towards its edge, for the mark over a photo.
+function engraved(logo, colour, fade = false) {
+  return kept(logo, `engraved ${colour} ${fade}`, () => {
+    const plain = flat(logo, colour);
+    const c = document.createElement('canvas');
+    c.width = plain.width;
+    c.height = plain.height;
+    const x = c.getContext('2d');
+    x.drawImage(logo, 0, 0, c.width, c.height);
+    try {
+      const print = x.getImageData(0, 0, c.width, c.height);
+      const px = print.data;
+      const tone = i => px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114;
+      const counts = new Array(256).fill(0);
+      let total = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] < 128) continue;
+        counts[Math.round(tone(i))]++;
+        total++;
+      }
+      // The tones between the darkest and lightest twentieth of the logo.
+      let low = 0;
+      let high = 255;
+      for (let sum = counts[0]; low < 255 && sum < total * .05; sum += counts[++low]);
+      for (let sum = counts[255]; high > 0 && sum < total * .05; sum += counts[--high]);
+      if (high - low > 36) {
+        const n = parseInt(colour.slice(1), 16);
+        const light = luminance(colour) > .4;
+        for (let i = 0; i < px.length; i += 4) {
+          let t = Math.max(0, Math.min(1, (tone(i) - low) / (high - low)));
+          if (!light) t = 1 - t;
+          px[i] = n >> 16;
+          px[i + 1] = (n >> 8) & 255;
+          px[i + 2] = n & 255;
+          px[i + 3] *= .2 + .8 * t;
+        }
+        x.putImageData(print, 0, 0);
+      } else {
+        x.clearRect(0, 0, c.width, c.height);
+        x.drawImage(plain, 0, 0);
+      }
+    } catch (error) {
+      // A browser that will not hand over the pixels gets the flat print.
+      x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(plain, 0, 0);
+    }
+    if (fade) {
+      const long = Math.max(c.width, c.height);
+      const soft = x.createRadialGradient(c.width / 2, c.height / 2, long * .22, c.width / 2, c.height / 2, long * .6);
+      soft.addColorStop(0, 'rgba(0,0,0,1)');
+      soft.addColorStop(1, 'rgba(0,0,0,.3)');
+      x.globalCompositeOperation = 'destination-in';
+      x.fillStyle = soft;
+      x.fillRect(0, 0, c.width, c.height);
+    }
     return c;
   });
 }
@@ -307,12 +396,30 @@ function sticker(ctx, logo, cx, cy, size, m, turn = 0, edge = '#ffffff') {
   ctx.restore();
 }
 
+// A sticker kept inside a box, so a wide film still or a tall figure does not run
+// over the words beside it. Returns the size drawn.
+function stickerIn(ctx, logo, cx, cy, size, maxW, maxH, m, turn = 0) {
+  const [w, h] = stickerSize(logo, size);
+  const scale = Math.min(1, maxW / w, maxH / h);
+  sticker(ctx, logo, cx, cy, size * scale, m, turn);
+  return [w * scale, h * scale];
+}
+
+// How wide and tall sticker() draws the logo at this size, white edge included.
+function stickerSize(logo, size) {
+  const w = logo.naturalWidth || logo.width || 1;
+  const h = logo.naturalHeight || logo.height || 1;
+  const edge = Math.max(w, h) * .1;
+  const scale = size * logoBoost * (logo.nameBadge ? .86 : 1) / (Math.max(w, h) + edge);
+  return [(w + edge) * scale, (h + edge) * scale];
+}
+
 // The logo in one colour, faint, as a watermark.
-function watermark(ctx, logo, cx, cy, size, colour, alpha, turn = 0) {
+function watermark(ctx, logo, cx, cy, size, colour, alpha, turn = 0, fade = false) {
   if (logo.photoStill) return;
   size *= logoBoost > 1 ? 1.25 : 1;
   alpha *= logoBoost > 1 ? 1.4 : 1;
-  const art = flat(logo, colour);
+  const art = engraved(logo, colour, fade);
   const scale = size / Math.max(art.width, art.height);
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -350,7 +457,9 @@ function monogram(ctx, logo, x, y, w, h, cell, colour, alpha) {
 function photoMarks(ctx, logo, area, m, mask, island) {
   if (!logo) return;
   if (mask) {
-    const size = Math.max(area.w, area.h) * .72;
+    // Never much wider than the photo's short side: on a tall or wide photo it
+    // would otherwise reach across the face in the middle.
+    const size = Math.min(Math.max(area.w, area.h) * .72, Math.min(area.w, area.h) * .92);
     const right = mask[1] === 'r';
     const bottom = mask[0] === 'b';
     ctx.save();
@@ -359,7 +468,7 @@ function photoMarks(ctx, logo, area, m, mask, island) {
     ctx.clip();
     const cx = right ? area.x + area.w - size * .16 : area.x + size * .16;
     const cy = bottom ? area.y + area.h - size * .14 : area.y + size * .14;
-    watermark(ctx, logo, cx, cy, size, '#ffffff', .26, right ? -.18 : .18);
+    watermark(ctx, logo, cx, cy, size, '#ffffff', .42, right ? -.18 : .18, true);
     ctx.restore();
   }
   if (island) {
@@ -464,8 +573,8 @@ function jersey(ctx, team, text, L) {
   const gap = area.x - panel;
   // Small print up the sides: founding year and city on the left, home on the right.
   const sideLength = area.h * .9;
-  upText(ctx, `${say_.est} ${team.est} · ${upper(team.city)}`, panel + gap / 2, area.y + area.h / 2, sideLength, 800, m * .24, SANS, m * .08, ink);
-  upText(ctx, `${say_.home} · ${team.home}`, W - panel - gap / 2, area.y + area.h / 2, sideLength, 800, m * .24, SANS, m * .08, ink);
+  upText(ctx, `${say_.est} ${team.est} · ${upper(team.city)}`, panel + gap / 2, area.y + area.h / 2, sideLength, 800, m * .28, SANS, m * .08, ink);
+  upText(ctx, `${say_.home} · ${team.home}`, W - panel - gap / 2, area.y + area.h / 2, sideLength, 800, m * .28, SANS, m * .08, ink);
 
   // Photo with a two-colour trim.
   const edge = team.c2 === team.c1 ? team.c3 : team.c2;
@@ -497,10 +606,14 @@ function jersey(ctx, team, text, L) {
 
   // The logo, big and faint, printed across the lower shirt behind the number.
   const y0 = area.y + area.h;
-  if (logo) watermark(ctx, logo, W / 2, (y0 + H - m * .8) / 2, (H - m * .8 - y0) * 1.15, ink, .16);
+  if (logo) watermark(ctx, logo, W / 2, (y0 + H - m * .8) / 2, (H - m * .8 - y0) * 1.15, ink, .24);
 
   // Top corners: the logo on the left, stars or the title count on the right.
-  if (logo) sticker(ctx, logo, area.x + m * .62, topY, m * 1.75, m, -.08);
+  if (logo) {
+    // Whole inside the picture's top edge, whatever its shape.
+    const [, high] = stickerSize(logo, m * 1.75);
+    stickerIn(ctx, logo, area.x + m * .62, Math.max(topY, Math.min(high, m * 2) / 2 + m * .14), m * 1.75, m * 2.1, m * 2, m, -.08);
+  }
   else drawMotif(ctx, team.motif, area.x + m * .55, topY, m * .95, ink, team.c1, team.accent);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'right';
@@ -545,30 +658,39 @@ function jersey(ctx, team, text, L) {
   const left = area.x - m * .1;
   const side = W / 2 - numberHalf - left;
   const r = Math.min(m * .72, side * .24);
-  badge(ctx, team, text.logo, left + r, y0 + m * 2.2, r, edge, team.c1, m);
-  const tx = left + r * 2 + m * .22;
+  let bw = r * 2;
+  if (logo) {
+    // The words start after the artwork's own width, so a wide film still or a
+    // character's tail never covers the name.
+    const most = Math.min(side * .42, m * 2.3);
+    bw = Math.max(bw, Math.min(stickerSize(logo, r * 2.3)[0], most));
+    stickerIn(ctx, logo, left + bw / 2, y0 + m * 2.2, r * 2.3, most, m * 1.95, m);
+  } else badge(ctx, team, null, left + r, y0 + m * 2.2, r, edge, team.c1, m);
+  const tx = left + bw + m * .2;
   const tw = W / 2 - numberHalf - tx;
   ctx.textAlign = 'left';
   ctx.fillStyle = ink;
   fit(ctx, team.short, tw, 400, m * .58, DISPLAY, m * .02);
   ctx.fillText(team.short, tx, y0 + m * 2.2);
-  ctx.globalAlpha = .82;
-  fit(ctx, team.nick.toUpperCase(), tw, 800, m * .22, SANS, m * .06);
-  ctx.fillText(team.nick.toUpperCase(), tx, y0 + m * 2.58);
+  ctx.globalAlpha = .88;
+  fit(ctx, team.nick.toUpperCase(), tw, 800, m * .27, SANS, m * .05);
+  ctx.fillText(team.nick.toUpperCase(), tx, y0 + m * 2.63);
   ctx.globalAlpha = 1;
 
   ctx.textAlign = 'right';
   const right = area.x + area.w + m * .1;
   const rw = right - W / 2 - numberHalf;
   fit(ctx, text.slogan, rw, 400, m * .5, DISPLAY, m * .02);
-  ctx.fillText(text.slogan, right, y0 + m * 2.12);
-  ctx.globalAlpha = .82;
+  ctx.fillText(text.slogan, right, y0 + m * 2.2);
+  ctx.globalAlpha = .88;
   const titles = titleLine(team);
-  fit(ctx, titles, rw, 800, m * .22, SANS, m * .06);
-  ctx.fillText(titles, right, y0 + m * 2.5);
+  fit(ctx, titles, rw, 800, m * .27, SANS, m * .05);
+  ctx.fillText(titles, right, y0 + m * 2.63);
+  ctx.globalAlpha = 1;
   if (text.date) {
-    fit(ctx, text.date, rw, 800, m * .26, SANS, m * .04);
-    ctx.fillText(text.date, right, y0 + m * 1.66);
+    // Under the slogan and titles: above them it ran into the slogan.
+    fit(ctx, text.date, rw, 400, m * .4, DISPLAY, m * .03);
+    ctx.fillText(text.date, right, y0 + m * (titles ? 3.18 : 2.75));
   }
   ctx.globalAlpha = 1;
 
@@ -580,7 +702,7 @@ function jersey(ctx, team, text, L) {
     ctx.textAlign = 'center';
     ctx.fillStyle = ink;
     ctx.globalAlpha = .9;
-    fit(ctx, label, area.w, 800, m * .2, SANS, m * .1);
+    fit(ctx, label, area.w, 800, m * .26, SANS, m * .08);
     ctx.fillText(label, W / 2, hemY - m * .2);
     ctx.globalAlpha = 1;
   }
@@ -712,7 +834,8 @@ function ticket(ctx, team, text, L) {
   const hero = u * 4.7;
   const hx = px + hero / 2;
   const hy = top + u * 1.55 + hero / 2;
-  if (logo) sticker(ctx, logo, hx, hy, hero, u * .8, -.04);
+  // Between the rule above and the boxes below, and clear of the name beside it.
+  if (logo) stickerIn(ctx, logo, hx, hy, hero, hero + u * .3, u * 5.3, u * .8, -.04);
   else drawMotif(ctx, team.motif, hx, hy, hero * .95, ink, PAPER, team.accent);
   const tx = px + hero + u * .5;
   const tw = P - hero - u * .5;
@@ -721,12 +844,14 @@ function ticket(ctx, team, text, L) {
   fit(ctx, team.short, tw, 400, u * 1.9, DISPLAY, u * .03);
   ctx.fillText(team.short, tx, top + u * 3.55);
   ctx.fillStyle = '#1b1b1b';
+  // A cedilla (BARÇA) hangs below the line, so what follows moves down a little.
+  const hang = /Ç/.test(team.short) ? u * .3 : 0;
   fit(ctx, upper(team.name), tw, 800, u * .44, SANS, u * .06);
-  ctx.fillText(upper(team.name), tx, top + u * 4.3);
+  ctx.fillText(upper(team.name), tx, top + u * 4.3 + hang);
   ctx.globalAlpha = .62;
   const where = `${upper(team.nick)} · ${upper(team.city)}`;
   fit(ctx, where, tw, 800, u * .4, SANS, u * .06);
-  ctx.fillText(where, tx, top + u * 4.9);
+  ctx.fillText(where, tx, top + u * 4.9 + hang * .6);
   ctx.globalAlpha = 1;
   const call = team.chant || team.motto || text.slogan;
   if (call) {
@@ -772,7 +897,7 @@ function ticket(ctx, team, text, L) {
   ctx.fillRect(px + headW + u * .3, hTop - u * .13, P - headW - u * .3, Math.max(1, u * .05));
   (team.moments || []).slice(0, 3).forEach(([year, line, note], k) => {
     const y = hTop + u * .98 + k * u * 1.1;
-    ctx.fillStyle = strip === PAPER ? ink : team.paper || solid(team);
+    ctx.fillStyle = strip === PAPER ? ink : legible(team.paper || solid(team), PAPER, 2.05);
     fit(ctx, String(year), u * 2.2, 400, u * .82, DISPLAY);
     ctx.fillText(String(year), px, y + u * .1);
     ctx.fillStyle = '#1b1b1b';
@@ -1057,7 +1182,9 @@ function patch(ctx, team, text, L) {
     ctx.fillStyle = cream;
     ctx.fill();
     shadow(ctx, m, false);
-    const shieldInk = luminance(felt) > .6 ? trimColour : felt;
+    // On a pale jacket the trim can be white: take the team colour that shows on cream.
+    const shieldInk = luminance(felt) <= .6 ? felt
+      : [trimColour, team.c1, team.c2, team.c3].find(colour => contrast(colour, cream) >= 3) || '#1b1b1b';
     ctx.strokeStyle = shieldInk;
     ctx.lineWidth = m * .08;
     ctx.stroke();
@@ -3086,14 +3213,14 @@ const fronts = {
     ctx.textAlign = 'center';
     const name = text.customName || team.name;
     fit(ctx, name, area.w - u * .5, 900, u * 1.70, SANS, u * .025);
-    ctx.fillText(name, mid, photoBottom + u * 2.46);
+    ctx.fillText(name, mid, photoBottom + u * 2.1);
     const bounty = (team.facts || []).find(([label]) => label === 'BOUNTY');
     const credit = bounty ? bounty[1] : team.variant || (text.customName ? team.short : info.role);
     fit(ctx, credit, area.w - u * 2, 800, u * .70, SANS, u * .08);
-    ctx.fillText(credit, mid, photoBottom + u * 3.69);
+    ctx.fillText(credit, mid, photoBottom + u * 3.35);
     const catalog = `HOT · ${seasonYear(text)} · ${String(info.cardNo).padStart(3, '0')}`;
     fit(ctx, catalog, area.w - u * 2, 800, u * .49, SANS, u * .08);
-    ctx.fillText(catalog, mid, bottom - u * .24);
+    ctx.fillText(catalog, mid, bottom + u * .16);
   },
 
   // Battle: a monster-card layout for the anime, card and game series. Stage and
@@ -3426,7 +3553,7 @@ const fronts = {
     // The facts on the foil under the photo, the card's code up the side.
     const sy = area.y + area.h + u * .35;
     statStrip(ctx, statCells(team, text, info), area.x, sy, area.w, F.y + F.h - u * .5 - sy,
-      {bg: 'rgba(0,0,0,.62)', ink: '#ffffff', label: info.gold ? '#f2cf6b' : second(team, solid(team)), line: 'rgba(255,255,255,.25)'});
+      {bg: 'rgba(0,0,0,.62)', ink: '#ffffff', label: info.gold ? '#f2cf6b' : legible(second(team, solid(team)), GLASS, 4), line: 'rgba(255,255,255,.25)'});
     microPrint(ctx, microLine(team, text, info), F.x + L.b * .5, area.y + area.h * .5, area.h * .9, u * .3, info.finish ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.55)', -Math.PI / 2, 'center');
     if (info.mem) {
       const pw = u * 4.6;
@@ -3493,7 +3620,7 @@ const fronts = {
     fit(ctx, text.name, F.h * .62, 400, u * 2.6, DISPLAY, u * .08);
     ctx.fillText(text.name, 0, 0);
     const nameW = measure(ctx, text.name);
-    fit(ctx, `${team.short} · ${info.role}`, F.h - nameW - u * 4, 800, u * .6, SANS, u * .12);
+    fit(ctx, `${team.short} · ${info.role}`, F.h - nameW - u * 6, 800, u * .6, SANS, u * .12);
     ctx.globalAlpha = .85;
     ctx.fillText(`${team.short} · ${info.role}`, nameW + u * .6, u * .2);
     ctx.restore();
@@ -3532,7 +3659,7 @@ const fronts = {
     ctx.fillText(`${info.set} · ${isZh(team) ? team.name : upper(team.name)} · ${text.date || seasonYear(text)}`, gx + u * .4, gy + u * 1.55);
     ctx.globalAlpha = 1;
     statStrip(ctx, statCells(team, text, info), gx + u * .2, gy + u * 1.85, gw - u * .4, gh - u * 2.05,
-      {ink: '#ffffff', label: info.gold ? '#f2cf6b' : second(team, fill), line: 'rgba(255,255,255,.25)'});
+      {ink: '#ffffff', label: info.gold ? '#f2cf6b' : legible(second(team, fill), GLASS, 4), line: 'rgba(255,255,255,.25)'});
     brandBug(ctx, F.x + u * 2.1, F.y + u * 1.6, u * 1.3, seasonYear(text), inkOf(info), readable(fill));
     const footY = gy;
     if (info.mem) {
@@ -3612,9 +3739,9 @@ const fronts = {
     ctx.restore();
     lightUp(ctx, info, rand, F.x, F.y, F.w, F.h * .5, u, .4);
     // Name and team under the city.
-    nameBlock(ctx, text.name, F.x + u * 1, F.y + F.h - u * 1.9, F.w * .62, u * 2.1, {ink: '#ffffff', sub: two});
+    nameBlock(ctx, text.name, F.x + u * 1, F.y + F.h - u * 1.9, F.w * .62, u * 2.1, {ink: '#ffffff', sub: legible(two, GLASS, 4)});
     ctx.textAlign = 'left';
-    ctx.fillStyle = two;
+    ctx.fillStyle = legible(two, GLASS, 4);
     fit(ctx, `${info.insert} · ${team.short} · ${info.role}`, F.w * .66, 800, u * .5, SANS, u * .1);
     ctx.fillText(`${info.insert} · ${team.short} · ${info.role}`, F.x + u * 1, F.y + F.h - u * .95);
     numberDisc(ctx, team, text, F.x + F.w - u * 2.5, F.y + F.h - u * 2.3, u * 1.75, u);
@@ -4044,11 +4171,11 @@ const fronts = {
     foilText(ctx, info.set, mid, F.y + u * 2.05, setSize, tierMetal || 'silver', tierInk);
     fit(ctx, info.level.name, F.w * .5, 900, u * .5, SANS, u * .3);
     ctx.fillStyle = tierInk;
-    ctx.fillText(info.level.name, mid, F.y + u * 2.85);
+    lined(ctx, info.level.name, mid, F.y + u * 2.85, u * .16);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffffff';
     fit(ctx, seasonYear(text), u * 3.4, 400, u * .78, DISPLAY, u * .04);
-    ctx.fillText(seasonYear(text), F.x + F.w - u * 1.1, F.y + u * 1.9);
+    lined(ctx, seasonYear(text), F.x + F.w - u * 1.1, F.y + u * 1.9, u * .16);
     ctx.textAlign = 'left';
 
     // In the window: the rookie logo, the serial, the hits.
@@ -4129,7 +4256,7 @@ const fronts = {
     // Facts along the foot.
     const sy = py + ph + u * .25;
     statStrip(ctx, statCells(team, text, info), F.x + u * .9, sy, F.w - u * 1.8, F.y + F.h - u * .55 - sy,
-      {bg: 'rgba(0,0,0,.55)', ink: '#ffffff', label: tierInk, line: 'rgba(255,255,255,.25)'});
+      {bg: 'rgba(0,0,0,.55)', ink: '#ffffff', label: legible(tierInk, GLASS, 4), line: 'rgba(255,255,255,.25)'});
     microPrint(ctx, microLine(team, text, info), F.x + F.w - u * .42, F.y + F.h * .5, F.h * .62, u * .3, 'rgba(255,255,255,.55)', Math.PI / 2, 'center');
   },
 
@@ -4320,19 +4447,19 @@ const fronts = {
     foilText(ctx, ovr, cx, F.y + u * 4.1, os, ink || 'team', two);
     ctx.fillStyle = '#ffffff';
     fit(ctx, info.role, area.x - F.x - u * .8, 900, u * .6, SANS, u * .06);
-    ctx.fillText(info.role, cx, F.y + u * 5);
+    lined(ctx, info.role, cx, F.y + u * 5, u * .16);
     ctx.fillStyle = 'rgba(255,255,255,.5)';
     ctx.fillRect(cx - u * 1.4, F.y + u * 5.55, u * 2.8, Math.max(1, u * .06));
     crestMark(ctx, team, text.logo, cx, F.y + u * 7.6, u * 3.2, u * .8, 0);
     ctx.fillStyle = '#ffffff';
     fit(ctx, `#${text.number}`, area.x - F.x - u * .6, 400, u * 1.3, DISPLAY);
-    ctx.fillText(`#${text.number}`, cx, F.y + u * 11);
+    lined(ctx, `#${text.number}`, cx, F.y + u * 11, u * .2);
     rookieMark(ctx, info.rookie, cx, F.y + u * 13.2, u * 2.6, team, words);
     // The name over the ratings.
     const ny = area.y + area.h + u * 2.55;
     nameBlock(ctx, text.name, F.x + F.w / 2, ny, F.w - u * 3, u * 2.1, kind ? {metal: kind, align: 'center'} : {ink: '#ffffff', align: 'center'});
     ctx.textAlign = 'center';
-    ctx.fillStyle = two;
+    ctx.fillStyle = legible(two, GLASS, 4);
     const teamLine = `${zh ? team.name : upper(team.name)} · ${info.insert}`;
     fit(ctx, teamLine, F.w - u * 3, 800, u * .48, SANS, u * .1);
     ctx.fillText(teamLine, F.x + F.w / 2, ny + u * .8);
@@ -4355,7 +4482,7 @@ const fronts = {
       const bw = colW - u * 2.8;
       ctx.fillStyle = 'rgba(255,255,255,.18)';
       ctx.fillRect(x + u * 2.1, y + rowH * .66, bw, rowH * .1);
-      ctx.fillStyle = [two, '#ffe14d', '#7dff8a'][toneOf(info, value)];
+      ctx.fillStyle = [legible(two, GLASS, 3), '#ffe14d', '#7dff8a'][toneOf(info, value)];
       ctx.fillRect(x + u * 2.1, y + rowH * .66, bw * barOf(info, value), rowH * .1);
     });
     ctx.fillStyle = 'rgba(255,255,255,.35)';
@@ -4386,6 +4513,8 @@ const fronts = {
     const zh = isZh(team);
     const p = info.finish ? palette(team, info) : {a: fill, b: mix(fill, '#000000', .5), c: second(team, fill)};
     const volt = luminance(p.a) < .08 ? p.c : p.a;
+    // Small print in the glow colour is lifted until it reads on black glass.
+    const voltInk = legible(volt, GLASS, 5);
     // The window's jagged edge, fixed for this pull.
     const edgePts = [];
     const steps = 7;
@@ -4487,11 +4616,9 @@ const fronts = {
     const used = ctx.measureText(text.name).width + u * .8;
     const tail = `${info.role} · ${seasonYear(text)}`;
     if (area.h - u * 1.4 - used > u * 3) {
-      ctx.fillStyle = volt;
-      ctx.globalAlpha = .9;
+      ctx.fillStyle = voltInk;
       fit(ctx, tail, area.h - u * 1.4 - used, 900, u * .62, SANS, u * .18);
-      ctx.fillText(tail, used, -nsize * .08);
-      ctx.globalAlpha = 1;
+      lined(ctx, tail, used, -nsize * .08, u * .14);
     }
     ctx.restore();
     rookieMark(ctx, info.rookie, area.x + u * 2.2, area.y + u * 2.4, u * 2.3, team, words);
@@ -4512,11 +4639,11 @@ const fronts = {
     const teamLine = zh ? team.name : upper(team.name);
     fit(ctx, teamLine, tw, 900, u * .62, SANS, u * .1);
     ctx.fillText(teamLine, tx, fy + u * .95);
-    ctx.fillStyle = volt;
+    ctx.fillStyle = voltInk;
     fit(ctx, `${info.role} · ${info.insert}`, tw, 800, u * .46, SANS, u * .1);
-    ctx.fillText(`${info.role} · ${info.insert}`, tx, fy + u * 1.65);
+    lined(ctx, `${info.role} · ${info.insert}`, tx, fy + u * 1.65, u * .14);
     statStrip(ctx, statCells(team, text, info).slice(0, 3), tx, fy + u * 2.05, tw, F.y + F.h - u * .6 - (fy + u * 2.05),
-      {bg: 'rgba(255,255,255,.06)', ink: '#ffffff', label: volt, line: 'rgba(255,255,255,.2)'});
+      {bg: 'rgba(0,0,0,.5)', ink: '#ffffff', label: voltInk, line: 'rgba(255,255,255,.2)'});
     ctx.save();
     ctx.textAlign = 'center';
     fit(ctx, text.number, u * 3.6, 400, u * 3.4, DISPLAY);
@@ -4754,7 +4881,7 @@ function backClassic(ctx, team, text, L, info) {
     const spare = boxH - u * 1.3 - line * u * .82;
     if (spare > u * .9) {
       const top = y + u * 1.3 + line * u * .82;
-      ctx.fillStyle = fill === PAPER ? ink : fill;
+      ctx.fillStyle = fill === PAPER ? ink : legible(fill, PAPER, 2.05);
       ctx.globalAlpha = .3;
       ctx.fillRect(x0 + u * .5, top, wIn - u, Math.max(1, u * .04));
       ctx.globalAlpha = 1;
@@ -4768,7 +4895,7 @@ function backClassic(ctx, team, text, L, info) {
 
   // Slogan.
   y = B.y + B.h - footH - u * .75;
-  ctx.fillStyle = fill === PAPER ? ink : fill;
+  ctx.fillStyle = fill === PAPER ? ink : legible(fill, PAPER, 2.05);
   ctx.textAlign = 'center';
   const call = zh ? `「${text.slogan}」` : `“${text.slogan}”`;
   fit(ctx, call, wIn, 400, u * .95, DISPLAY, u * .03);
@@ -4938,7 +5065,7 @@ function triviaBox(ctx, facts, x, y, w, h, u, look, title) {
   ctx.stroke();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = look.line;
+  ctx.fillStyle = legible(look.line, look.bg[0] === '#' ? look.bg : PAPER, 2.6);
   fit(ctx, title, w - u, 900, u * .42, SANS, u * .14);
   ctx.fillText(title, x + u * .5, y + u * .8);
   let ty = y + u * 1.45;
@@ -5056,14 +5183,15 @@ const backs = {
     ctx.fillStyle = fillInk;
     ctx.textAlign = 'center';
     fit(ctx, `#${text.number}`, barW - u, 400, u * 2.6, DISPLAY);
-    ctx.fillText(`#${text.number}`, cx, cy + crest * .5 + u * 3);
+    const numberFoot = cy + crest * .5 + u * 3;
+    ctx.fillText(`#${text.number}`, cx, numberFoot);
     // The role, up the bar.
     ctx.save();
     ctx.translate(cx + u * .2, B.y + B.h - u * 3.4);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'left';
     ctx.globalAlpha = .85;
-    fit(ctx, `${info.role} · ${info.insert}`, B.h * .3, 900, u * .5, SANS, u * .2);
+    fit(ctx, `${info.role} · ${info.insert}`, B.y + B.h - u * 3.4 - numberFoot - u * .6, 900, u * .5, SANS, u * .2);
     ctx.fillText(`${info.role} · ${info.insert}`, 0, 0);
     ctx.restore();
 
@@ -5194,13 +5322,17 @@ const backs = {
     nameBlock(ctx, text.name, tx, B.y + headH * .55, tw, u * 1.8, {ink: '#ffffff', sub: two});
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(255,255,255,.8)';
-    fit(ctx, `${zh ? team.name : upper(team.name)} · ${info.role}`, tw, 800, u * .48, SANS, u * .06);
+    // White print stays on the dark side when the team's own field is a pale one.
+    const lineW = luminance(fill) > .4 ? Math.min(tw, B.x + B.w * .54 - tx) : tw;
+    fit(ctx, `${zh ? team.name : upper(team.name)} · ${info.role}`, lineW, 800, u * .48, SANS, u * .06);
     ctx.fillText(`${zh ? team.name : upper(team.name)} · ${info.role}`, tx, B.y + headH * .55 + u * .9);
     if (text.logo) sticker(ctx, text.logo, B.x + B.w - u * .9 - crest / 2, B.y + headH / 2, crest, u, .05);
     else drawMotif(ctx, team.motif, B.x + B.w - u * .9 - crest / 2, B.y + headH / 2, crest * .9, team.ink, fill, team.accent);
     // A 3 × 2 grid of facts.
     let y = B.y + headH + u * .9;
     const facts = backFacts(team, text, zh);
+    // A third of the card is too narrow for a ground's full name and its nickname.
+    if (facts[1][1].length > 26) facts[1][1] = team.homeNick && team.homeNick.length < team.home.length ? team.homeNick : team.home;
     const gw = wIn / 3;
     const gh = u * 2.1;
     facts.forEach(([label, value], k) => {
@@ -5298,6 +5430,8 @@ const backs = {
     const zh = isZh(team);
     const words = cardWords(team);
     const fill = onPaper(team);
+    // The same colour, a shade deeper where the brown stock would swallow it.
+    const printed = legible(fill, KRAFT, 2.6);
     const dark = '#2a2118';
     const r = u * .5;
     const x0 = B.x + u * 1;
@@ -5335,11 +5469,11 @@ const backs = {
     ctx.fillStyle = dark;
     fit(ctx, text.name, tw, 400, u * 1.7, VARSITY, u * .04);
     ctx.fillText(text.name, tx, y + u * 1.6);
-    ctx.fillStyle = fill;
+    ctx.fillStyle = printed;
     fit(ctx, `${zh ? team.name : upper(team.name)} · ${info.role}`, tw, 900, u * .52, SANS, u * .06);
     ctx.fillText(`${zh ? team.name : upper(team.name)} · ${info.role}`, tx, y + u * 2.5);
     y += u * 3.3;
-    ctx.fillStyle = fill;
+    ctx.fillStyle = printed;
     ctx.fillRect(x0, y, wIn, u * .12);
     y += u * .4;
     // Born / home line, like the bio line on old cards.
@@ -5388,7 +5522,7 @@ const backs = {
         ctx.fillRect(bx + u * .5, by - u * .55, bw - u, Math.max(1, u * .04));
         ctx.globalAlpha = 1;
       }
-      ctx.fillStyle = fill;
+      ctx.fillStyle = printed;
       fit(ctx, label, bw - u, 900, u * .42, SANS, u * .12);
       ctx.fillText(label, bx + u * .5, by);
       ctx.fillStyle = dark;
@@ -5398,7 +5532,7 @@ const backs = {
     });
     y += panelH + u * .7;
     // Ruled table of moments in the two inks.
-    ctx.fillStyle = fill;
+    ctx.fillStyle = printed;
     fit(ctx, words.year, u * 2.4, 900, u * .42, SANS, u * .1);
     ctx.fillText(words.year, x0, y);
     fit(ctx, words.highlights, wIn - u * 3, 900, u * .42, SANS, u * .1);
@@ -5423,11 +5557,11 @@ const backs = {
     // The ratings as an old ruled record, in what room is left.
     const cells = info.rating.attrs.concat([['OVR', info.rating.ovr]]);
     const th = Math.min(u * 3.6, fy - u * 1.3 - y - u * .5);
-    recordTable(ctx, cells, x0, y + u * .5, wIn, th, u, fill, dark,
+    recordTable(ctx, cells, x0, y + u * .5, wIn, th, u, printed, dark,
       zh ? '能力档案' : 'SCOUTING RECORD');
     const tableEnd = th < u * 2.4 ? y : y + u * .5 + u * .7 + Math.min(u * 1.45, (th - u * .7) / 2) * 2;
     // The slogan and the fine print, printed in ink straight on the board.
-    ctx.fillStyle = fill;
+    ctx.fillStyle = printed;
     ctx.textAlign = 'center';
     const call = zh ? `「${text.slogan}」` : `“${text.slogan}”`;
     const cs = fit(ctx, call, wIn, 400, Math.min(u * 1.2, Math.max(u * .85, (fy - tableEnd) * .45)), VARSITY, u * .03);

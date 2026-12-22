@@ -67,7 +67,7 @@ export const teams = [
     retired: [["8", "BRYANT"], ["24", "BRYANT"], ["32", "JOHNSON"], ["33", "ABDUL-JABBAR"], ["44", "WEST"]],
     chant: "LET'S GO LAKERS!",
     nicknames: ["Showtime", "Lake Show", "Purple and Gold"],
-    moments: [[1980, "MAGIC AT CENTER", "魔术师首秀打中锋夺冠"], [2002, "THREE-PEAT", "OK 组合三连冠"], [2006, "81 POINTS", "科比单场 81 分"]],
+    moments: [[1980, "MAGIC AT CENTER", "魔术师新秀年客串中锋夺冠"], [2002, "THREE-PEAT", "OK 组合三连冠"], [2006, "81 POINTS", "科比单场 81 分"]],
     story: "17 次总冠军，紫金王朝，Showtime 传奇",
   },
   {
@@ -252,7 +252,7 @@ export const teams = [
     mascot: "Champ (also MavsMan)",
     nicknames: ["Mavs", "MFFL (Mavs Fan For Life)", "Mavs Nation"],
     moments: [[2011, "15-POINT COMEBACK", "总决赛 G2 逆转 15 分"], [2011, "DIRK'S TITLE", "诺维茨基首冠复仇热火"], [2024, "WESTERN CONFERENCE CHAMPS", "西部冠军重返总决赛"]],
-    story: "2011 德州首冠，诺维茨基金鸡独立",
+    story: "2011 队史首冠，诺维茨基金鸡独立",
   },
   {
     id: "spurs",

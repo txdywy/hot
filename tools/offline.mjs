@@ -81,6 +81,7 @@ console.log('Offline update ordering, retained deployments, content verification
 responses.set(url, js(source));
 await navigate();
 worker.NAVIGATION_TIMEOUT = 150;
+worker.UPDATE_TIMEOUT = 150;
 const hung = new Promise(() => {});
 assert.match(await (await worker.fromNetworkFirst({preloadResponse: hung})).text(), /hot-asset-integrity/,
   'hung navigation must return its verified predecessor');
@@ -103,3 +104,37 @@ assert.ok(cancelled && !cache.has(asset(4)), 'staged asset must be cancelled and
 worker.fetch = ordinaryFetch;
 assert.match(await (await candidate()).text(), /app\.js\?v=4/, 'a healthy next navigation must not wait for the stalled one');
 console.log('Bounded navigation and asset cancellation release the offline refresh queue: OK');
+
+// On a slow line the saved page opens on time while the new version goes on
+// downloading, and the next visit gets it. Before, every visit timed out alike.
+const slowSource = 'slow editor body';
+const slowHash = createHash('sha256').update(slowSource).digest('hex');
+const slowPath = './assets/app.js?v=h' + slowHash.slice(0, 24);
+const slowUrl = new URL(slowPath, origin).href;
+const slowPage = () => new Response('<meta name="hot-asset-integrity" content="' + slowPath + '=' + slowHash +
+  '"><script src="' + slowPath + '"></script>', {headers: {'content-type': 'text/html; charset=utf-8'}});
+worker.UPDATE_TIMEOUT = 3000;
+let tries = 0;
+worker.fetch = (request, {signal} = {}) => request !== slowUrl ? ordinaryFetch(request) : new Promise((yes, no) => {
+  tries++;
+  const timer = setTimeout(() => yes(js(slowSource)), 400);
+  signal.addEventListener('abort', () => { clearTimeout(timer); no(new Error('cancelled')); }, {once: true});
+});
+const waits = [];
+const visit = () => worker.fromNetworkFirst({preloadResponse: slowPage(), waitUntil: promise => waits.push(promise)});
+assert.match(await (await visit()).text(), /app\.js\?v=4/, 'a slow update must open the saved page on time');
+await Promise.all(waits);
+assert.ok(cache.has(slowUrl), 'the slow file must be kept once it arrives');
+assert.ok((await (await storage.match(origin)).text()).includes(slowPath), 'the slow update must finish in the background');
+worker.fetch = ordinaryFetch;
+assert.ok((await (await visit()).text()).includes(slowPath), 'the next visit must open the new version');
+assert.equal(tries, 2);
+// Opening the page again stops a background download, so it never holds the queue.
+cache.delete(slowUrl);
+worker.UPDATE_TIMEOUT = 60000;
+worker.fetch = (request, {signal} = {}) => request !== slowUrl ? ordinaryFetch(request)
+  : new Promise((yes, no) => signal.addEventListener('abort', () => no(new Error('cancelled')), {once: true}));
+await visit();
+worker.fetch = ordinaryFetch;
+assert.match(await (await candidate()).text(), /app\.js\?v=4/, 'a new visit must not wait behind a background download');
+console.log('A slow line still gets the new version, one visit later: OK');

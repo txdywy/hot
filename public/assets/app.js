@@ -1,5 +1,5 @@
-import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h59020973310af6d11e1247ac';
-import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=hffd3e14172785c566779c549';
+import {groups, teams, styles, slogans, byId, logos, logoVersion, isZh} from './teams.js?v=h964fcc729912bcf6f915800f';
+import {layout, paint, crop, demoPhoto, luminance, fontFaces, titleLine, retiredLine, CARD_RULESET, cardInfo, wordsFor} from './render.js?v=h8139bfb333e6992fdc19b4e6';
 import {venue, kit, trim, drawMotif} from './art.js?v=hea8674daa0f4739ce5776e18';
 import {photoDate, photoTurn, photoDimensions, readStart} from './photo-date.js?v=h8fb773141ca91743048adaa2';
 import {openDialog, closeDialog, isOpen} from './dialog.js?v=h1e92254eb332b48167a44190';
@@ -39,8 +39,13 @@ const markInput = $('mark');
 const ratios = [['original', '原图'], ['3:4', '3:4'], ['1:1', '1:1'], ['9:16', '9:16']];
 const maxImportSize = 50 * 1024 * 1024;
 // A small file can still hold an enormous picture; decoding it could run a phone
-// out of memory. 250 million pixels leaves room for 200-megapixel camera photos.
-const maxImportPixels = 50000000;
+// out of memory. The 50, 64 and 108-megapixel modes of today's phones (8192 x 6144,
+// 9248 x 6936, 12000 x 9000) must open. Those are JPEGs, which browsers decode at a
+// reduced size when they are drawn small; other formats are decoded whole.
+const maxImportPixels = 66000000;
+const maxJpegPixels = 110000000;
+// Above this the photo is drawn straight onto the smaller canvas, never decoded whole.
+const wholeDecodePixels = 50000000;
 // iPhones refuse canvases over about 16.7 million pixels, so the finished picture
 // stays under that, and its long edge under 4096.
 const exportEdge = 4096;
@@ -1003,8 +1008,9 @@ function turnCanvas(ctx, turn, w, h) {
   ctx.transform(a, b, c, d, e, f);
 }
 
-function checkImportDimensions(width, height) {
-  if (width * height <= maxImportPixels) return;
+function checkImportDimensions(width, height, file) {
+  const jpeg = /^image\/jpe?g$/i.test(file.type || '') || /\.jpe?g$/i.test(file.name || '');
+  if (width * height <= (jpeg ? maxJpegPixels : maxImportPixels)) return;
   const error = new Error('Too many pixels');
   error.name = 'TooManyPixels';
   throw error;
@@ -1012,17 +1018,18 @@ function checkImportDimensions(width, height) {
 
 async function readPhoto(file) {
   const dimensions = await photoDimensions(file);
-  if (dimensions) checkImportDimensions(dimensions.width, dimensions.height);
+  if (dimensions) checkImportDimensions(dimensions.width, dimensions.height, file);
   const url = URL.createObjectURL(file);
   try {
     const [photo, upright] = await Promise.all([loadImage(url), browserTurnsPhotos()]);
     const turn = upright ? 1 : await photoTurn(file);
-    checkImportDimensions(photo.naturalWidth, photo.naturalHeight);
+    checkImportDimensions(photo.naturalWidth, photo.naturalHeight, file);
     const scale = Math.min(1, exportEdge / Math.max(photo.naturalWidth, photo.naturalHeight),
       Math.sqrt(exportPixels / (photo.naturalWidth * photo.naturalHeight)));
     const width = Math.max(1, Math.round(photo.naturalWidth * scale));
     const height = Math.max(1, Math.round(photo.naturalHeight * scale));
-    if (scale < 1 && turn === 1 && typeof createImageBitmap === 'function') {
+    if (scale < 1 && turn === 1 && typeof createImageBitmap === 'function' &&
+      photo.naturalWidth * photo.naturalHeight <= wholeDecodePixels) {
       try {
         return await createImageBitmap(photo, {
           imageOrientation: 'from-image', resizeWidth: width, resizeHeight: height, resizeQuality: 'high',
