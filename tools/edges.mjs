@@ -162,12 +162,16 @@ async function problemShown(page) {
   await page.click('#teams [data-team="inter"]');
   r.check(await page.getAttribute('[data-group="football"]', 'aria-pressed') === 'true', `${label}: the group did not follow the result`);
   r.check(/Internazionale/.test(await page.textContent('#dossier')), `${label}: picking a result did not change the team`);
+  await until(page, () => !document.documentElement.classList.contains('typing'), null, 3000, 'the save bar').catch(() => {});
+  r.check(await page.isVisible('#bar-main'), `${label}: the save bar stays away after picking a result`);
   await shot(page, 'edges-2-search');
   await page.fill('#search', '没有这个队');
   await until(page, () => /没找到/.test(document.querySelector('#search-note').textContent), null, 3000, 'the empty note').catch(() => {});
   r.check(/没找到「没有这个队」/.test(await page.textContent('#search-note')), `${label}: nothing says the search is empty`);
   await page.click('#search-clear');
   r.check(await page.locator('#teams [data-team]').count() > 5 && !(await page.isVisible('#search-note')), `${label}: ✕ did not bring the group back`);
+  await until(page, () => !document.documentElement.classList.contains('typing'), null, 3000, 'the save bar').catch(() => {});
+  r.check(await page.isVisible('#bar-main'), `${label}: the save bar stays away after ✕`);
   r.check(!(await page.isVisible('#recent')), `${label}: recent teams show before any photo is made`);
   await choosePhoto(page, await photo(page));
   await page.click('#bar-main');

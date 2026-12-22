@@ -727,6 +727,9 @@ $('teams').addEventListener('click', event => {
   // The results stay up, so several versions of one character can be tried; the
   // group row already moves to where this one lives.
   if (searching()) showGroup(team.group);
+  // iPhones leave the field focused when a button is tapped: the keyboard would stay
+  // up, the preview small and the save bar hidden.
+  searchInput.blur();
   pickTeam(team);
 });
 
@@ -775,10 +778,13 @@ searchInput.addEventListener('keydown', event => {
     drawTeams();
   }
 });
-$('search-clear').addEventListener('click', () => {
+$('search-clear').addEventListener('click', event => {
   setSearch('');
   drawTeams();
-  searchInput.focus();
+  // The button is gone now. From a keyboard the field takes over; a tap means back to
+  // the teams, and a field left focused would keep the save bar away on phones.
+  if (event.detail === 0) searchInput.focus();
+  else searchInput.blur();
 });
 
 // The teams of the last photos made, one tap away.
